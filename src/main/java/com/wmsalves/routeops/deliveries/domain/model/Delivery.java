@@ -1,0 +1,101 @@
+package com.wmsalves.routeops.deliveries.domain.model;
+
+import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+public class Delivery {
+
+    private static final Map<DeliveryStatus, Set<DeliveryStatus>> ALLOWED_TRANSITIONS = Map.of(
+            DeliveryStatus.CREATED, Set.of(DeliveryStatus.PLANNED),
+            DeliveryStatus.PLANNED, Set.of(DeliveryStatus.IN_TRANSIT),
+            DeliveryStatus.IN_TRANSIT, Set.of(DeliveryStatus.DELIVERED),
+            DeliveryStatus.DELIVERED, Set.of(),
+            DeliveryStatus.CANCELLED, Set.of()
+    );
+
+    private final UUID id;
+    private final String description;
+    private final String pickupAddress;
+    private final BigDecimal pickupLatitude;
+    private final BigDecimal pickupLongitude;
+    private final String deliveryAddress;
+    private final BigDecimal deliveryLatitude;
+    private final BigDecimal deliveryLongitude;
+    private final DeliveryPriority priority;
+    private DeliveryStatus status;
+    private final Instant createdAt;
+    private Instant updatedAt;
+
+    private Delivery(UUID id, String description, String pickupAddress, BigDecimal pickupLatitude,
+                     BigDecimal pickupLongitude, String deliveryAddress, BigDecimal deliveryLatitude,
+                     BigDecimal deliveryLongitude, DeliveryPriority priority, DeliveryStatus status,
+                     Instant createdAt, Instant updatedAt) {
+        this.id = Objects.requireNonNull(id);
+        this.description = Objects.requireNonNull(description);
+        this.pickupAddress = Objects.requireNonNull(pickupAddress);
+        this.pickupLatitude = Objects.requireNonNull(pickupLatitude);
+        this.pickupLongitude = Objects.requireNonNull(pickupLongitude);
+        this.deliveryAddress = Objects.requireNonNull(deliveryAddress);
+        this.deliveryLatitude = Objects.requireNonNull(deliveryLatitude);
+        this.deliveryLongitude = Objects.requireNonNull(deliveryLongitude);
+        this.priority = Objects.requireNonNull(priority);
+        this.status = Objects.requireNonNull(status);
+        this.createdAt = Objects.requireNonNull(createdAt);
+        this.updatedAt = Objects.requireNonNull(updatedAt);
+    }
+
+    public static Delivery create(String description, String pickupAddress, BigDecimal pickupLatitude,
+                                  BigDecimal pickupLongitude, String deliveryAddress,
+                                  BigDecimal deliveryLatitude, BigDecimal deliveryLongitude,
+                                  DeliveryPriority priority, Clock clock) {
+        Instant now = clock.instant();
+        return new Delivery(UUID.randomUUID(), description, pickupAddress, pickupLatitude, pickupLongitude,
+                deliveryAddress, deliveryLatitude, deliveryLongitude, priority, DeliveryStatus.CREATED, now, now);
+    }
+
+    public static Delivery reconstitute(UUID id, String description, String pickupAddress,
+                                        BigDecimal pickupLatitude, BigDecimal pickupLongitude,
+                                        String deliveryAddress, BigDecimal deliveryLatitude,
+                                        BigDecimal deliveryLongitude, DeliveryPriority priority,
+                                        DeliveryStatus status, Instant createdAt, Instant updatedAt) {
+        return new Delivery(id, description, pickupAddress, pickupLatitude, pickupLongitude,
+                deliveryAddress, deliveryLatitude, deliveryLongitude, priority, status, createdAt, updatedAt);
+    }
+
+    public void changeStatus(DeliveryStatus targetStatus, Clock clock) {
+        Objects.requireNonNull(targetStatus);
+        if (!ALLOWED_TRANSITIONS.get(status).contains(targetStatus)) {
+            throw new InvalidDeliveryStatusTransitionException(status, targetStatus);
+        }
+        status = targetStatus;
+        updatedAt = clock.instant();
+    }
+
+    public void cancel(Clock clock) {
+        if (status == DeliveryStatus.DELIVERED || status == DeliveryStatus.CANCELLED) {
+            throw new InvalidDeliveryStatusTransitionException(status, DeliveryStatus.CANCELLED);
+        }
+        status = DeliveryStatus.CANCELLED;
+        updatedAt = clock.instant();
+    }
+
+    public UUID getId() { return id; }
+    public String getDescription() { return description; }
+    public String getPickupAddress() { return pickupAddress; }
+    public BigDecimal getPickupLatitude() { return pickupLatitude; }
+    public BigDecimal getPickupLongitude() { return pickupLongitude; }
+    public String getDeliveryAddress() { return deliveryAddress; }
+    public BigDecimal getDeliveryLatitude() { return deliveryLatitude; }
+    public BigDecimal getDeliveryLongitude() { return deliveryLongitude; }
+    public DeliveryPriority getPriority() { return priority; }
+    public DeliveryStatus getStatus() { return status; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+}
