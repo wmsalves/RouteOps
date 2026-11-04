@@ -21,7 +21,7 @@ class RoutePlanAssignedDeliveries implements AssignedDeliveries {
     @Override
     public Set<UUID> forUser(UUID userId) {
         return driverRepository.findByUserId(userId)
-                .map(driver -> routePlanRepository.findDeliveryIdsByDriverId(driver.getId()))
+                .map(driver -> routePlanRepository.findActiveDeliveryIdsByDriverId(driver.getId()))
                 .orElse(Set.of());
     }
 }

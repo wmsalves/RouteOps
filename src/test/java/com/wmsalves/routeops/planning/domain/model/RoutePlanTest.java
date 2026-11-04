@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.planning.domain.model;
 
 import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
+import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -31,6 +32,39 @@ class RoutePlanTest {
         UUID delivery = UUID.randomUUID();
 
         assertThatThrownBy(() -> plan(List.of(delivery, delivery))).isInstanceOf(InvalidRoutePlanException.class);
+    }
+
+    @Test
+    void shouldFollowTheLifecycleFromPlannedToCompleted() {
+        RoutePlan plan = plan(List.of(UUID.randomUUID()));
+        assertThat(plan.getStatus()).isEqualTo(RoutePlanStatus.PLANNED);
+
+        plan.start(Clock.systemUTC());
+        assertThat(plan.getStatus()).isEqualTo(RoutePlanStatus.IN_PROGRESS);
+
+        plan.complete(Clock.systemUTC());
+        assertThat(plan.getStatus()).isEqualTo(RoutePlanStatus.COMPLETED);
+    }
+
+    @Test
+    void shouldRejectCompletingAPlanThatHasNotStarted() {
+        RoutePlan plan = plan(List.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> plan.complete(Clock.systemUTC()))
+                .isInstanceOf(RoutePlanConflictException.class)
+                .hasMessage("Route plan status cannot transition from PLANNED to COMPLETED");
+    }
+
+    @Test
+    void shouldAllowCancellingOnlyBeforeStart() {
+        RoutePlan started = plan(List.of(UUID.randomUUID()));
+        started.start(Clock.systemUTC());
+        RoutePlan cancelled = plan(List.of(UUID.randomUUID()));
+        cancelled.cancel(Clock.systemUTC());
+
+        assertThat(cancelled.getStatus()).isEqualTo(RoutePlanStatus.CANCELLED);
+        assertThatThrownBy(() -> started.cancel(Clock.systemUTC())).isInstanceOf(RoutePlanConflictException.class);
+        assertThatThrownBy(() -> cancelled.start(Clock.systemUTC())).isInstanceOf(RoutePlanConflictException.class);
     }
 
     private RoutePlan plan(List<UUID> deliveryIds) {

@@ -10,7 +10,6 @@ import java.util.UUID;
 
 public interface RoutePlanRepository {
 
-    /** @throws com.wmsalves.routeops.planning.domain.exception.DeliveryAlreadyPlannedException se já planejada */
     RoutePlan save(RoutePlan routePlan);
 
     Optional<RoutePlan> findById(UUID id);
@@ -19,5 +18,6 @@ public interface RoutePlanRepository {
 
     Page<RoutePlan> findByDriverId(UUID driverId, Pageable pageable);
 
-    Set<UUID> findDeliveryIdsByDriverId(UUID driverId);
+    /** Considera apenas planos não cancelados: um cancelamento retira o acesso do motorista. */
+    Set<UUID> findActiveDeliveryIdsByDriverId(UUID driverId);
 }

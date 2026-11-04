@@ -143,7 +143,21 @@ A route plan assigns deliveries to a driver and a vehicle for a date. The order 
 }
 ```
 
-Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one plan. Plans cannot be edited or cancelled yet, so a delivery added to a plan by mistake can only be cancelled.
+Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one active plan.
+
+Plans follow this lifecycle:
+
+```text
+PLANNED → IN_PROGRESS → COMPLETED
+   ↘
+     CANCELLED
+```
+
+- `POST /api/v1/route-plans/{id}/start` moves the plan's planned deliveries to `IN_TRANSIT`. Allowed for `ADMIN`, `OPERATOR`, and the plan's own driver.
+- `POST /api/v1/route-plans/{id}/complete` requires every delivery to be `DELIVERED` or `CANCELLED`. Allowed for the same roles.
+- `POST /api/v1/route-plans/{id}/cancel` is allowed for `ADMIN` and `OPERATOR` before the plan starts and while no delivery is in transit. It returns `PLANNED` deliveries to `CREATED`, so they can join another plan, and keeps the stops as history. The previous driver loses access to them.
+
+Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `409 Conflict`.
 
 The list endpoint also accepts optional `status` and `priority` filters, for example `?status=PLANNED&priority=HIGH`.
 
@@ -206,9 +220,9 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Add a route plan lifecycle: editing, cancellation that releases deliveries, and start and completion.
+1. Add an operations frontend for logging in, managing deliveries, and running route plans.
 2. Implement real route optimization using a routing provider and auditable planning constraints.
 3. Add user management, refresh tokens, and login rate limiting.
 4. Add observability, idempotency, and richer operational metrics.
 5. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.
-6. Add cloud infrastructure, deployment environments, and a frontend after the API boundaries stabilize.
+6. Add cloud infrastructure and deployment environments after the API boundaries stabilize.

@@ -4,6 +4,7 @@ import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDrive
 import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
+import com.wmsalves.routeops.planning.domain.model.RoutePlanStatus;
 import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -69,6 +70,39 @@ public class RoutePlanController {
         return RoutePlanResponse.from(service.get(id, AuthenticatedDriver.userIdOf(authentication)));
     }
 
+    @PostMapping("/{id}/start")
+    @Operation(summary = "Start a route plan and move its planned deliveries to IN_TRANSIT")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Route plan started"),
+            @ApiResponse(responseCode = "404", description = "Route plan not found"),
+            @ApiResponse(responseCode = "409", description = "Route plan is not in PLANNED")
+    })
+    RoutePlanResponse start(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return RoutePlanResponse.from(service.start(id, AuthenticatedDriver.userIdOf(authentication)));
+    }
+
+    @PostMapping("/{id}/complete")
+    @Operation(summary = "Complete a route plan whose deliveries are all delivered or cancelled")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Route plan completed"),
+            @ApiResponse(responseCode = "404", description = "Route plan not found"),
+            @ApiResponse(responseCode = "409", description = "Plan not in progress or deliveries still open")
+    })
+    RoutePlanResponse complete(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return RoutePlanResponse.from(service.complete(id, AuthenticatedDriver.userIdOf(authentication)));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @Operation(summary = "Cancel a route plan that has not started and release its deliveries to CREATED")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Route plan cancelled"),
+            @ApiResponse(responseCode = "404", description = "Route plan not found"),
+            @ApiResponse(responseCode = "409", description = "Plan already started or deliveries in transit")
+    })
+    RoutePlanResponse cancel(@PathVariable UUID id) {
+        return RoutePlanResponse.from(service.cancel(id));
+    }
+
     public record CreateRoutePlanRequest(
             @NotNull UUID driverId,
             @NotNull UUID vehicleId,
@@ -78,11 +112,13 @@ public class RoutePlanController {
     }
 
     public record RoutePlanResponse(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,
-                                    List<UUID> deliveryIds, Instant createdAt) {
+                                    List<UUID> deliveryIds, RoutePlanStatus status, Instant createdAt,
+                                    Instant updatedAt, Long version) {
 
         static RoutePlanResponse from(RoutePlan plan) {
             return new RoutePlanResponse(plan.getId(), plan.getDriverId(), plan.getVehicleId(),
-                    plan.getPlannedDate(), plan.getDeliveryIds(), plan.getCreatedAt());
+                    plan.getPlannedDate(), plan.getDeliveryIds(), plan.getStatus(), plan.getCreatedAt(),
+                    plan.getUpdatedAt(), plan.getVersion());
         }
     }
 }

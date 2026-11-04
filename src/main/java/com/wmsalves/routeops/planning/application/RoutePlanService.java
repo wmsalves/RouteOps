@@ -6,6 +6,7 @@ import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.fleet.application.DriverService;
 import com.wmsalves.routeops.fleet.application.VehicleService;
 import com.wmsalves.routeops.fleet.domain.model.Driver;
+import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,52 @@ public class RoutePlanService {
         plan.getDeliveryIds().forEach(deliveryId ->
                 deliveryService.changeStatus(deliveryId, DeliveryStatus.PLANNED, DeliveryAccess.unrestricted()));
         return repository.save(plan);
+    }
+
+    /** Coloca em trânsito as entregas ainda planejadas; as que o motorista já avançou ficam como estão. */
+    @Transactional
+    public RoutePlan start(UUID id, Optional<UUID> driverUserId) {
+        RoutePlan plan = get(id, driverUserId);
+        plan.start(clock);
+        plan.getDeliveryIds().stream()
+                .filter(deliveryId -> statusOf(deliveryId) == DeliveryStatus.PLANNED)
+                .forEach(deliveryId -> deliveryService.changeStatus(deliveryId, DeliveryStatus.IN_TRANSIT,
+                        DeliveryAccess.unrestricted()));
+        return repository.save(plan);
+    }
+
+    @Transactional
+    public RoutePlan complete(UUID id, Optional<UUID> driverUserId) {
+        RoutePlan plan = get(id, driverUserId);
+        boolean allFinished = plan.getDeliveryIds().stream()
+                .map(this::statusOf)
+                .allMatch(status -> status == DeliveryStatus.DELIVERED || status == DeliveryStatus.CANCELLED);
+        if (!allFinished) {
+            throw new RoutePlanConflictException("Every delivery must be delivered or cancelled to complete the plan");
+        }
+        plan.complete(clock);
+        return repository.save(plan);
+    }
+
+    /** Devolve as entregas a CREATED para poderem entrar em outro plano; canceladas continuam canceladas. */
+    @Transactional
+    public RoutePlan cancel(UUID id) {
+        RoutePlan plan = get(id, Optional.empty());
+        plan.cancel(clock);
+        boolean anyStarted = plan.getDeliveryIds().stream()
+                .map(this::statusOf)
+                .anyMatch(status -> status == DeliveryStatus.IN_TRANSIT || status == DeliveryStatus.DELIVERED);
+        if (anyStarted) {
+            throw new RoutePlanConflictException("A plan with deliveries already in transit cannot be cancelled");
+        }
+        plan.getDeliveryIds().stream()
+                .filter(deliveryId -> statusOf(deliveryId) == DeliveryStatus.PLANNED)
+                .forEach(deliveryService::release);
+        return repository.save(plan);
+    }
+
+    private DeliveryStatus statusOf(UUID deliveryId) {
+        return deliveryService.get(deliveryId, DeliveryAccess.unrestricted()).getStatus();
     }
 
     @Transactional(readOnly = true)

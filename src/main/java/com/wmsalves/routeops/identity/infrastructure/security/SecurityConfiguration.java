@@ -50,6 +50,8 @@ class SecurityConfiguration {
                         .requestMatchers("/api/v1/deliveries/**").hasAnyRole(BACK_OFFICE_ROLES)
                         .requestMatchers("/api/v1/drivers/**", "/api/v1/vehicles/**").hasAnyRole(BACK_OFFICE_ROLES)
                         .requestMatchers(HttpMethod.GET, "/api/v1/route-plans/**").hasAnyRole(ALL_ROLES)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/route-plans/*/start",
+                                "/api/v1/route-plans/*/complete").hasAnyRole(ALL_ROLES)
                         .requestMatchers("/api/v1/route-plans/**").hasAnyRole(BACK_OFFICE_ROLES)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer

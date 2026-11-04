@@ -12,8 +12,8 @@ import com.wmsalves.routeops.fleet.domain.exception.VehicleNotFoundException;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
-import com.wmsalves.routeops.planning.domain.exception.DeliveryAlreadyPlannedException;
 import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
+import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
@@ -84,10 +84,10 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Resource already registered", exception.getMessage(), request);
     }
 
-    @ExceptionHandler(DeliveryAlreadyPlannedException.class)
-    ResponseEntity<ProblemDetail> handleAlreadyPlanned(DeliveryAlreadyPlannedException exception,
-                                                        HttpServletRequest request) {
-        return problem(HttpStatus.CONFLICT, "Delivery already planned", exception.getMessage(), request);
+    @ExceptionHandler(RoutePlanConflictException.class)
+    ResponseEntity<ProblemDetail> handleRoutePlanConflict(RoutePlanConflictException exception,
+                                                           HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Route plan conflict", exception.getMessage(), request);
     }
 
     @ExceptionHandler({InvalidDriverUserException.class, InvalidRoutePlanException.class})

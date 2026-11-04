@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.planning.domain.model;
 
 import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
+import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -17,16 +18,23 @@ public class RoutePlan {
     private final UUID vehicleId;
     private final LocalDate plannedDate;
     private final List<UUID> deliveryIds;
+    private RoutePlanStatus status;
     private final Instant createdAt;
+    private Instant updatedAt;
+    /** Definida pela persistência; fica nula até o plano ser salvo pela primeira vez. */
+    private final Long version;
 
     private RoutePlan(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate, List<UUID> deliveryIds,
-                      Instant createdAt) {
+                      RoutePlanStatus status, Instant createdAt, Instant updatedAt, Long version) {
         this.id = Objects.requireNonNull(id);
         this.driverId = Objects.requireNonNull(driverId);
         this.vehicleId = Objects.requireNonNull(vehicleId);
         this.plannedDate = Objects.requireNonNull(plannedDate);
         this.deliveryIds = List.copyOf(deliveryIds);
+        this.status = Objects.requireNonNull(status);
         this.createdAt = Objects.requireNonNull(createdAt);
+        this.updatedAt = Objects.requireNonNull(updatedAt);
+        this.version = version;
     }
 
     /** A ordem de {@code deliveryIds} é a ordem de atendimento das paradas. */
@@ -38,12 +46,36 @@ public class RoutePlan {
         if (new HashSet<>(deliveryIds).size() != deliveryIds.size()) {
             throw new InvalidRoutePlanException("A delivery can appear only once in a route plan");
         }
-        return new RoutePlan(UUID.randomUUID(), driverId, vehicleId, plannedDate, deliveryIds, clock.instant());
+        Instant now = clock.instant();
+        return new RoutePlan(UUID.randomUUID(), driverId, vehicleId, plannedDate, deliveryIds,
+                RoutePlanStatus.PLANNED, now, now, null);
     }
 
     public static RoutePlan reconstitute(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,
-                                         List<UUID> deliveryIds, Instant createdAt) {
-        return new RoutePlan(id, driverId, vehicleId, plannedDate, deliveryIds, createdAt);
+                                         List<UUID> deliveryIds, RoutePlanStatus status, Instant createdAt,
+                                         Instant updatedAt, Long version) {
+        return new RoutePlan(id, driverId, vehicleId, plannedDate, deliveryIds, status, createdAt, updatedAt, version);
+    }
+
+    public void start(Clock clock) {
+        transition(RoutePlanStatus.PLANNED, RoutePlanStatus.IN_PROGRESS, clock);
+    }
+
+    public void complete(Clock clock) {
+        transition(RoutePlanStatus.IN_PROGRESS, RoutePlanStatus.COMPLETED, clock);
+    }
+
+    public void cancel(Clock clock) {
+        transition(RoutePlanStatus.PLANNED, RoutePlanStatus.CANCELLED, clock);
+    }
+
+    private void transition(RoutePlanStatus requiredStatus, RoutePlanStatus targetStatus, Clock clock) {
+        if (status != requiredStatus) {
+            throw new RoutePlanConflictException(
+                    "Route plan status cannot transition from %s to %s".formatted(status, targetStatus));
+        }
+        status = targetStatus;
+        updatedAt = clock.instant();
     }
 
     public UUID getId() { return id; }
@@ -51,5 +83,8 @@ public class RoutePlan {
     public UUID getVehicleId() { return vehicleId; }
     public LocalDate getPlannedDate() { return plannedDate; }
     public List<UUID> getDeliveryIds() { return deliveryIds; }
+    public RoutePlanStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public Long getVersion() { return version; }
 }

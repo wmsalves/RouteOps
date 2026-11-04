@@ -13,6 +13,10 @@ interface SpringDataRoutePlanRepository extends JpaRepository<RoutePlanEntity, U
 
     Page<RoutePlanEntity> findByDriverId(UUID driverId, Pageable pageable);
 
-    @Query("select deliveryId from RoutePlanEntity plan join plan.deliveryIds deliveryId where plan.driverId = :driverId")
-    List<UUID> findDeliveryIdsByDriverId(@Param("driverId") UUID driverId);
+    @Query("""
+            select deliveryId from RoutePlanEntity plan join plan.deliveryIds deliveryId
+            where plan.driverId = :driverId
+            and plan.status <> com.wmsalves.routeops.planning.domain.model.RoutePlanStatus.CANCELLED
+            """)
+    List<UUID> findActiveDeliveryIdsByDriverId(@Param("driverId") UUID driverId);
 }

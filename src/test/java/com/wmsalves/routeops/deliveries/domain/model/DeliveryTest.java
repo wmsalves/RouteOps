@@ -102,6 +102,18 @@ class DeliveryTest {
         assertThatThrownBy(() -> updateDetails(delivery)).isInstanceOf(DeliveryNotEditableException.class);
     }
 
+    @Test
+    void shouldReleaseOnlyAPlannedDelivery() {
+        Delivery planned = newDelivery();
+        planned.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
+
+        planned.release(LATER_CLOCK);
+
+        assertThat(planned.getStatus()).isEqualTo(DeliveryStatus.CREATED);
+        assertThatThrownBy(() -> newDelivery().release(LATER_CLOCK))
+                .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
+    }
+
     private void updateDetails(Delivery delivery) {
         delivery.updateDetails("Updated supplies", "3 New Pickup Street", new BigDecimal("-23.000000"),
                 new BigDecimal("-46.000000"), "4 New Delivery Avenue", new BigDecimal("-22.000000"),

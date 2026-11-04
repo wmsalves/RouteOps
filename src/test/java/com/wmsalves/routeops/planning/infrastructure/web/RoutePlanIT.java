@@ -218,6 +218,95 @@ class RoutePlanIT {
         perform(get("/api/v1/drivers"), operatorToken).andExpect(jsonPath("$.totalElements").value(2));
     }
 
+    @Test
+    void shouldStartAndCompleteAPlanAsItsDriver() throws Exception {
+        String toDeliver = createDelivery();
+        String toCancel = createDelivery();
+        String planId = planIdOf(createPlan(driverId, toDeliver, toCancel));
+        perform(post("/api/v1/deliveries/{id}/cancel", toCancel), operatorToken).andExpect(status().isOk());
+
+        perform(post("/api/v1/route-plans/{id}/start", planId), driverToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.version").value(1));
+        perform(get("/api/v1/deliveries/{id}", toDeliver), driverToken)
+                .andExpect(jsonPath("$.status").value("IN_TRANSIT"));
+        perform(get("/api/v1/deliveries/{id}", toCancel), operatorToken)
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        perform(post("/api/v1/route-plans/{id}/complete", planId), driverToken)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Route plan conflict"));
+
+        perform(patch("/api/v1/deliveries/{id}/status", toDeliver)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"DELIVERED\"}"), driverToken).andExpect(status().isOk());
+        perform(post("/api/v1/route-plans/{id}/complete", planId), driverToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+        perform(get("/api/v1/route-plans/{id}", planId), driverToken)
+                .andExpect(jsonPath("$.deliveryIds.length()").value(2));
+    }
+
+    @Test
+    void shouldNotLetADriverOperateAnotherDriversPlan() throws Exception {
+        String planId = planIdOf(createPlan(driverId, createDelivery()));
+
+        perform(post("/api/v1/route-plans/{id}/start", planId), otherDriverToken).andExpect(status().isNotFound());
+        perform(post("/api/v1/route-plans/{id}/complete", planId), otherDriverToken).andExpect(status().isNotFound());
+        perform(post("/api/v1/route-plans/{id}/cancel", planId), driverToken).andExpect(status().isForbidden());
+        perform(get("/api/v1/route-plans/{id}", planId), operatorToken)
+                .andExpect(jsonPath("$.status").value("PLANNED"));
+    }
+
+    @Test
+    void shouldCancelPlanReleaseDeliveriesAndAllowReplanning() throws Exception {
+        String delivery = createDelivery();
+        String cancelledDelivery = createDelivery();
+        String planId = planIdOf(createPlan(driverId, delivery, cancelledDelivery));
+        perform(post("/api/v1/deliveries/{id}/cancel", cancelledDelivery), operatorToken).andExpect(status().isOk());
+
+        perform(post("/api/v1/route-plans/{id}/cancel", planId), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        perform(get("/api/v1/deliveries/{id}", delivery), operatorToken)
+                .andExpect(jsonPath("$.status").value("CREATED"));
+        perform(get("/api/v1/deliveries/{id}", cancelledDelivery), operatorToken)
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        perform(get("/api/v1/deliveries/{id}", delivery), driverToken).andExpect(status().isNotFound());
+
+        createPlan(otherDriverId, delivery).andExpect(status().isCreated());
+        perform(get("/api/v1/deliveries/{id}", delivery), otherDriverToken).andExpect(status().isOk());
+        perform(get("/api/v1/deliveries/{id}", delivery), driverToken).andExpect(status().isNotFound());
+        perform(get("/api/v1/route-plans/{id}", planId), operatorToken)
+                .andExpect(jsonPath("$.deliveryIds.length()").value(2));
+    }
+
+    @Test
+    void shouldRefuseToCancelAPlanThatAlreadyStarted() throws Exception {
+        String started = planIdOf(createPlan(driverId, createDelivery()));
+        perform(post("/api/v1/route-plans/{id}/start", started), operatorToken).andExpect(status().isOk());
+        perform(post("/api/v1/route-plans/{id}/cancel", started), operatorToken)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Route plan conflict"));
+
+        String delivery = createDelivery();
+        String advanced = planIdOf(createPlan(driverId, delivery));
+        advance(delivery, driverToken).andExpect(status().isOk());
+        perform(post("/api/v1/route-plans/{id}/cancel", advanced), operatorToken)
+                .andExpect(status().isConflict());
+        perform(get("/api/v1/route-plans/{id}", advanced), operatorToken)
+                .andExpect(jsonPath("$.status").value("PLANNED"));
+        perform(get("/api/v1/deliveries/{id}", delivery), operatorToken)
+                .andExpect(jsonPath("$.status").value("IN_TRANSIT"));
+    }
+
+    private String planIdOf(ResultActions created) throws Exception {
+        String response = created.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
     private ResultActions perform(MockHttpServletRequestBuilder request, String token) throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
     }

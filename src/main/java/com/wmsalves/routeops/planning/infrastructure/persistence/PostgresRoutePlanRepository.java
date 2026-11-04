@@ -1,9 +1,7 @@
 package com.wmsalves.routeops.planning.infrastructure.persistence;
 
 import com.wmsalves.routeops.planning.application.RoutePlanRepository;
-import com.wmsalves.routeops.planning.domain.exception.DeliveryAlreadyPlannedException;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
@@ -30,13 +28,11 @@ class PostgresRoutePlanRepository implements RoutePlanRepository {
         entity.vehicleId = plan.getVehicleId();
         entity.plannedDate = plan.getPlannedDate();
         entity.deliveryIds = new ArrayList<>(plan.getDeliveryIds());
+        entity.status = plan.getStatus();
         entity.createdAt = plan.getCreatedAt();
-        try {
-            return toDomain(repository.saveAndFlush(entity));
-        } catch (DataIntegrityViolationException exception) {
-            // A restrição única garante que a entrega não entre em dois planos, mesmo com pedidos simultâneos.
-            throw new DeliveryAlreadyPlannedException();
-        }
+        entity.updatedAt = plan.getUpdatedAt();
+        entity.version = plan.getVersion();
+        return toDomain(repository.saveAndFlush(entity));
     }
 
     @Override
@@ -55,12 +51,12 @@ class PostgresRoutePlanRepository implements RoutePlanRepository {
     }
 
     @Override
-    public Set<UUID> findDeliveryIdsByDriverId(UUID driverId) {
-        return Set.copyOf(repository.findDeliveryIdsByDriverId(driverId));
+    public Set<UUID> findActiveDeliveryIdsByDriverId(UUID driverId) {
+        return Set.copyOf(repository.findActiveDeliveryIdsByDriverId(driverId));
     }
 
     private static RoutePlan toDomain(RoutePlanEntity entity) {
         return RoutePlan.reconstitute(entity.id, entity.driverId, entity.vehicleId, entity.plannedDate,
-                entity.deliveryIds, entity.createdAt);
+                entity.deliveryIds, entity.status, entity.createdAt, entity.updatedAt, entity.version);
     }
 }

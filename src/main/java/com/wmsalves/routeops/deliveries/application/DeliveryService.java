@@ -68,6 +68,13 @@ public class DeliveryService {
     }
 
     @Transactional
+    public Delivery release(UUID id) {
+        Delivery delivery = findOrThrow(id);
+        delivery.release(clock);
+        return repository.save(delivery);
+    }
+
+    @Transactional
     public Delivery cancel(UUID id) {
         Delivery delivery = findOrThrow(id);
         delivery.cancel(clock);

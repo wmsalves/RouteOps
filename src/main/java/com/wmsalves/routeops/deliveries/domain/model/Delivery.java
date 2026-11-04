@@ -112,6 +112,15 @@ public class Delivery {
         updatedAt = clock.instant();
     }
 
+    /** Devolve a entrega à fila quando o plano dela é cancelado, única volta permitida no ciclo de vida. */
+    public void release(Clock clock) {
+        if (status != DeliveryStatus.PLANNED) {
+            throw new InvalidDeliveryStatusTransitionException(status, DeliveryStatus.CREATED);
+        }
+        status = DeliveryStatus.CREATED;
+        updatedAt = clock.instant();
+    }
+
     public UUID getId() { return id; }
     public String getDescription() { return description; }
     public String getPickupAddress() { return pickupAddress; }
