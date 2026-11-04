@@ -4,6 +4,9 @@ import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableExce
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
+import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
+import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
+import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -60,6 +63,24 @@ public class GlobalExceptionHandler {
                                                                 HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "Delivery version conflict",
                 "The delivery was modified by another request; reload it and try again", request);
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException exception,
+                                                            HttpServletRequest request) {
+        return problem(HttpStatus.UNAUTHORIZED, "Invalid credentials", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidPasswordException.class)
+    ResponseEntity<ProblemDetail> handleInvalidPassword(InvalidPasswordException exception,
+                                                         HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid password", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(EmailAlreadyInUseException.class)
+    ResponseEntity<ProblemDetail> handleEmailAlreadyInUse(EmailAlreadyInUseException exception,
+                                                           HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Email already in use", exception.getMessage(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

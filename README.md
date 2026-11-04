@@ -4,7 +4,7 @@ RouteOps is a portfolio-grade API for delivery management and, in future iterati
 
 ## Scope
 
-The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
+The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
 
 ## Architecture
 
@@ -18,6 +18,7 @@ com.wmsalves.routeops
 │   └── infrastructure
 │       ├── persistence     # JPA entity, mapper, and PostgreSQL adapter
 │       └── web             # REST controller and API DTOs
+├── identity                # Users, login, JWT issuing, and access rules (same layers)
 └── shared.infrastructure   # Cross-cutting configuration and error handling
 ```
 
@@ -31,6 +32,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 - PostgreSQL 17
 - Spring Data JPA and Flyway
 - Bean Validation
+- Spring Security (OAuth2 Resource Server with self-issued JWTs)
 - Spring Boot Actuator
 - Springdoc OpenAPI / Swagger UI
 - JUnit 5, Mockito (through Spring Boot Test), and Testcontainers
@@ -45,7 +47,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 
 ## Run locally
 
-1. Optionally copy `.env.example` to `.env` and change the local-only database values. Both Docker Compose and Spring Boot load this file.
+1. Copy `.env.example` to `.env` and set `JWT_SECRET` to a random value with at least 32 characters; the application refuses to start without it. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create the first administrator. Both Docker Compose and Spring Boot load this file.
 2. Start PostgreSQL:
 
    ```bash
@@ -79,18 +81,46 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 
 `test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker. The CI workflow executes `verify` on every pull request and push to `main`.
 
+## Authentication
+
+Exchange an email and password for a bearer token, then send it in the `Authorization` header:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"your-admin-password"}'
+```
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 3600
+}
+```
+
+Tokens last one hour by default (`JWT_ACCESS_TOKEN_TTL`). There are no refresh tokens yet, so clients log in again after expiry. A role change takes effect only when the current token expires, because tokens are not checked against the database on each request.
+
+The first administrator is created at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and only while there are no users; administrators create everyone else. Passwords need at least 12 characters and at most 72 bytes.
+
+Requests without a valid token receive `401`, and requests whose role is not allowed receive `403`. Health, info, Swagger UI, and OpenAPI endpoints are public.
+
 ## API endpoints
 
 All dates are represented in UTC using ISO 8601.
 
-| Method  | Path                                | Purpose                                                  |
-| ------- | ----------------------------------- | -------------------------------------------------------- |
-| `POST`  | `/api/v1/deliveries`                | Create a delivery                                        |
-| `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 |
-| `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      |
-| `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` or `PLANNED` delivery |
-| `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                                |
-| `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           |
+| Method  | Path                                | Purpose                                                  | Roles                         |
+| ------- | ----------------------------------- | -------------------------------------------------------- | ----------------------------- |
+| `POST`  | `/api/v1/auth/login`                | Obtain an access token                                   | Public                        |
+| `POST`  | `/api/v1/users`                     | Create a user                                            | `ADMIN`                       |
+| `POST`  | `/api/v1/deliveries`                | Create a delivery                                        | `ADMIN`, `OPERATOR`           |
+| `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` or `PLANNED` delivery | `ADMIN`, `OPERATOR`           |
+| `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                                | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           | `ADMIN`, `OPERATOR`           |
+
+Drivers are not yet linked to specific deliveries, so a `DRIVER` can read and advance any delivery until driver assignment exists.
 
 The list endpoint also accepts optional `status` and `priority` filters, for example `?status=PLANNED&priority=HIGH`.
 
@@ -146,13 +176,16 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - Cancellation has an explicit action endpoint because it is a domain command, not resource deletion.
 - Delivery details are editable only before transit starts; afterwards an address change would contradict what is already happening on the road.
 - Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
+- JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.
+- `JWT_SECRET` has no default, so a deployment that forgets it fails at startup instead of signing tokens with a publicly known key.
+- Login compares against a placeholder hash for unknown emails, so response time and error messages do not reveal which emails exist.
 - Local Compose defaults are development-only values, not production secrets; every value can be overridden through environment variables.
 
 ## Roadmap
 
-1. Add authentication/authorization.
-2. Introduce drivers, vehicles, and route plans inside the modular monolith.
-3. Implement real route optimization using a routing provider and auditable planning constraints.
+1. Introduce drivers, vehicles, and route plans inside the modular monolith.
+2. Implement real route optimization using a routing provider and auditable planning constraints.
+3. Add user management, refresh tokens, and login rate limiting.
 4. Add observability, idempotency, and richer operational metrics.
 5. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.
 6. Add cloud infrastructure, deployment environments, and a frontend after the API boundaries stabilize.

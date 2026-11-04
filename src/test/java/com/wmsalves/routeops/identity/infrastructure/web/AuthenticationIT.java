@@ -1,0 +1,259 @@
+package com.wmsalves.routeops.identity.infrastructure.web;
+
+import com.jayway.jsonpath.JsonPath;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.wmsalves.routeops.identity.application.CreateUserCommand;
+import com.wmsalves.routeops.identity.application.UserService;
+import com.wmsalves.routeops.identity.domain.model.Role;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers(disabledWithoutDocker = true)
+class AuthenticationIT {
+
+    private static final String JWT_SECRET = "integration-test-secret-with-at-least-32-chars";
+    private static final String ISSUER = "https://routeops.test";
+    private static final String PASSWORD = "correct-horse-battery";
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("routeops.security.jwt.secret", () -> JWT_SECRET);
+        registry.add("routeops.security.jwt.issuer", () -> ISSUER);
+    }
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    UserService userService;
+
+    @Autowired
+    JwtEncoder jwtEncoder;
+
+    private String adminToken;
+    private String operatorToken;
+    private String driverToken;
+
+    @BeforeEach
+    void createUsers() throws Exception {
+        jdbcTemplate.update("DELETE FROM users");
+        adminToken = tokenFor("admin@example.com", Role.ADMIN);
+        operatorToken = tokenFor("operator@example.com", Role.OPERATOR);
+        driverToken = tokenFor("driver@example.com", Role.DRIVER);
+    }
+
+    @Test
+    void shouldIssueBearerTokenOnLogin() throws Exception {
+        mockMvc.perform(login("admin@example.com", PASSWORD))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(3600));
+    }
+
+    @Test
+    void shouldAnswerWrongPasswordAndUnknownEmailIdentically() throws Exception {
+        mockMvc.perform(login("admin@example.com", "wrong-password-value"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Content-Type", "application/problem+json"))
+                .andExpect(jsonPath("$.title").value("Invalid credentials"))
+                .andExpect(jsonPath("$.detail").value("Email or password is incorrect"));
+
+        mockMvc.perform(login("nobody@example.com", PASSWORD))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.title").value("Invalid credentials"))
+                .andExpect(jsonPath("$.detail").value("Email or password is incorrect"));
+    }
+
+    @Test
+    void shouldRequireTokenOnProtectedEndpoints() throws Exception {
+        mockMvc.perform(get("/api/v1/deliveries"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(header().string("Content-Type", "application/problem+json"))
+                .andExpect(jsonPath("$.title").value("Authentication required"));
+    }
+
+    @Test
+    void shouldRejectMalformedExpiredAndForeignTokens() throws Exception {
+        assertUnauthorized("not-a-token");
+        assertUnauthorized(sign(jwtEncoder, ISSUER, Instant.now().minus(Duration.ofHours(1))));
+        assertUnauthorized(sign(jwtEncoder, "https://someone-else.test", Instant.now().plus(Duration.ofHours(1))));
+
+        JwtEncoder foreignEncoder = new NimbusJwtEncoder(new ImmutableSecret<>(new SecretKeySpec(
+                "a-different-secret-with-at-least-32-chars".getBytes(StandardCharsets.UTF_8), "HmacSHA256")));
+        assertUnauthorized(sign(foreignEncoder, ISSUER, Instant.now().plus(Duration.ofHours(1))));
+    }
+
+    @Test
+    void shouldKeepPublicEndpointsOpen() throws Exception {
+        mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
+    }
+
+    @Test
+    void shouldLetDriversReadAndAdvanceButNotManageDeliveries() throws Exception {
+        String id = createDelivery(operatorToken);
+
+        mockMvc.perform(get("/api/v1/deliveries/{id}", id).header(HttpHeaders.AUTHORIZATION, bearer(driverToken)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(driverToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PLANNED\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/deliveries/{id}/cancel", id)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(driverToken)))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Content-Type", "application/problem+json"))
+                .andExpect(jsonPath("$.title").value("Access denied"));
+        mockMvc.perform(post("/api/v1/deliveries")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(driverToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(deliveryBody()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldLetOnlyAdminsCreateUsers() throws Exception {
+        mockMvc.perform(createUser(operatorToken, "new@example.com", PASSWORD))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(createUser(driverToken, "new@example.com", PASSWORD))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(createUser(adminToken, "New@Example.com", PASSWORD))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("new@example.com"))
+                .andExpect(jsonPath("$.role").value("DRIVER"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        mockMvc.perform(login("new@example.com", PASSWORD)).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldRejectDuplicateEmailAndWeakPassword() throws Exception {
+        mockMvc.perform(createUser(adminToken, "DRIVER@example.com", PASSWORD))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Email already in use"));
+
+        mockMvc.perform(createUser(adminToken, "new@example.com", "short"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid password"));
+    }
+
+    private void assertUnauthorized(String token) throws Exception {
+        mockMvc.perform(get("/api/v1/deliveries").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.title").value("Authentication required"));
+    }
+
+    private String sign(JwtEncoder encoder, String issuer, Instant expiresAt) {
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(issuer)
+                .subject(UUID.randomUUID().toString())
+                .issuedAt(expiresAt.minus(Duration.ofHours(2)))
+                .expiresAt(expiresAt)
+                .claim("role", "ADMIN")
+                .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    private String tokenFor(String email, Role role) throws Exception {
+        userService.create(new CreateUserCommand(email, PASSWORD, role));
+        String response = mockMvc.perform(login(email, PASSWORD))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.accessToken");
+    }
+
+    private String createDelivery(String token) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/deliveries")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(deliveryBody()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder login(
+            String email, String password) {
+        return post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder createUser(
+            String token, String email, String password) {
+        return post("/api/v1/users")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"%s\",\"role\":\"DRIVER\"}".formatted(email, password));
+    }
+
+    private static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    private static String deliveryBody() {
+        return """
+                {
+                  "description": "Medical supplies",
+                  "pickupAddress": "1 Pickup Street, Sao Paulo",
+                  "pickupLatitude": -23.550520,
+                  "pickupLongitude": -46.633308,
+                  "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
+                  "deliveryLatitude": -22.906847,
+                  "deliveryLongitude": -43.172897,
+                  "priority": "HIGH"
+                }
+                """;
+    }
+}
