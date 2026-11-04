@@ -1,0 +1,303 @@
+package com.wmsalves.routeops.planning.infrastructure.web;
+
+import com.jayway.jsonpath.JsonPath;
+import com.wmsalves.routeops.identity.application.CreateUserCommand;
+import com.wmsalves.routeops.identity.application.UserService;
+import com.wmsalves.routeops.identity.domain.model.Role;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.UUID;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers(disabledWithoutDocker = true)
+class RoutePlanIT {
+
+    private static final String PASSWORD = "correct-horse-battery";
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("routeops.security.jwt.secret", () -> "integration-test-secret-with-at-least-32-chars");
+    }
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    UserService userService;
+
+    private String operatorToken;
+    private String driverToken;
+    private String otherDriverToken;
+    private String driverId;
+    private String otherDriverId;
+    private String vehicleId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        for (String table : new String[]{"route_plan_stops", "route_plans", "drivers", "vehicles", "deliveries", "users"}) {
+            jdbcTemplate.update("DELETE FROM " + table);
+        }
+        operatorToken = tokenFor(createUser("operator@example.com", Role.OPERATOR));
+        driverToken = tokenFor(createUser("driver@example.com", Role.DRIVER));
+        otherDriverToken = tokenFor(createUser("other@example.com", Role.DRIVER));
+        driverId = createDriver(userId("driver@example.com"), "LICENSE-1");
+        otherDriverId = createDriver(userId("other@example.com"), "LICENSE-2");
+        vehicleId = createVehicle("ABC-1D23");
+    }
+
+    @Test
+    void shouldCreatePlanKeepStopOrderAndMoveDeliveriesToPlanned() throws Exception {
+        String first = createDelivery();
+        String second = createDelivery();
+
+        String response = createPlan(driverId, second, first)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.plannedDate").value("2026-11-05"))
+                .andExpect(jsonPath("$.deliveryIds[0]").value(second))
+                .andExpect(jsonPath("$.deliveryIds[1]").value(first))
+                .andReturn().getResponse().getContentAsString();
+        String planId = JsonPath.read(response, "$.id");
+
+        perform(get("/api/v1/route-plans/{id}", planId), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryIds[0]").value(second))
+                .andExpect(jsonPath("$.deliveryIds[1]").value(first));
+        perform(get("/api/v1/deliveries/{id}", first), operatorToken)
+                .andExpect(jsonPath("$.status").value("PLANNED"));
+    }
+
+    @Test
+    void shouldLeaveEveryDeliveryUntouchedWhenOneCannotBePlanned() throws Exception {
+        String valid = createDelivery();
+        String cancelled = createDelivery();
+        perform(post("/api/v1/deliveries/{id}/cancel", cancelled), operatorToken).andExpect(status().isOk());
+
+        createPlan(driverId, valid, cancelled)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Invalid delivery status transition"));
+
+        perform(get("/api/v1/deliveries/{id}", valid), operatorToken)
+                .andExpect(jsonPath("$.status").value("CREATED"));
+        perform(get("/api/v1/route-plans"), operatorToken)
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void shouldRejectDeliveryAlreadyInAPlan() throws Exception {
+        String delivery = createDelivery();
+        createPlan(driverId, delivery).andExpect(status().isCreated());
+
+        createPlan(otherDriverId, delivery).andExpect(status().isConflict());
+    }
+
+    @Test
+    void shouldRejectUnknownReferencesAndRepeatedDeliveries() throws Exception {
+        String delivery = createDelivery();
+
+        createPlan(UUID.randomUUID().toString(), delivery)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Resource not found"));
+        createPlan(driverId, UUID.randomUUID().toString())
+                .andExpect(status().isNotFound());
+        createPlan(driverId, delivery, delivery)
+                .andExpect(status().isBadRequest());
+        createPlan(driverId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.deliveryIds").exists());
+    }
+
+    @Test
+    void shouldLimitDriversToTheirOwnDeliveries() throws Exception {
+        String assigned = createDelivery();
+        String foreign = createDelivery();
+        String unplanned = createDelivery();
+        createPlan(driverId, assigned).andExpect(status().isCreated());
+        createPlan(otherDriverId, foreign).andExpect(status().isCreated());
+
+        perform(get("/api/v1/deliveries"), driverToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(assigned));
+        perform(get("/api/v1/deliveries/{id}", assigned), driverToken).andExpect(status().isOk());
+        perform(get("/api/v1/deliveries/{id}", foreign), driverToken).andExpect(status().isNotFound());
+        perform(get("/api/v1/deliveries/{id}", unplanned), driverToken).andExpect(status().isNotFound());
+
+        advance(assigned, driverToken).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_TRANSIT"));
+        advance(foreign, driverToken).andExpect(status().isNotFound());
+        perform(get("/api/v1/deliveries/{id}", foreign), operatorToken)
+                .andExpect(jsonPath("$.status").value("PLANNED"));
+    }
+
+    @Test
+    void shouldShowNoDeliveriesToADriverWithoutAProfileOrPlan() throws Exception {
+        createDelivery();
+        String withoutProfile = tokenFor(createUser("new@example.com", Role.DRIVER));
+
+        perform(get("/api/v1/deliveries"), withoutProfile)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        perform(get("/api/v1/deliveries"), otherDriverToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        perform(get("/api/v1/route-plans"), withoutProfile)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void shouldLimitDriversToTheirOwnPlansAndForbidManagingThem() throws Exception {
+        String own = JsonPath.read(createPlan(driverId, createDelivery()).andReturn().getResponse().getContentAsString(), "$.id");
+        String foreign = JsonPath.read(createPlan(otherDriverId, createDelivery()).andReturn().getResponse().getContentAsString(), "$.id");
+
+        perform(get("/api/v1/route-plans"), driverToken)
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(own));
+        perform(get("/api/v1/route-plans/{id}", own), driverToken).andExpect(status().isOk());
+        perform(get("/api/v1/route-plans/{id}", foreign), driverToken).andExpect(status().isNotFound());
+        perform(get("/api/v1/route-plans"), operatorToken).andExpect(jsonPath("$.totalElements").value(2));
+
+        perform(post("/api/v1/route-plans").contentType(MediaType.APPLICATION_JSON).content("{}"), driverToken)
+                .andExpect(status().isForbidden());
+        perform(get("/api/v1/drivers"), driverToken).andExpect(status().isForbidden());
+        perform(get("/api/v1/vehicles"), driverToken).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldValidateDriversAndVehicles() throws Exception {
+        String operatorId = userId("operator@example.com");
+
+        perform(driverRequest(operatorId, "LICENSE-3"), operatorToken)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("User %s does not exist or does not have the DRIVER role".formatted(operatorId)));
+        perform(driverRequest(UUID.randomUUID().toString(), "LICENSE-3"), operatorToken)
+                .andExpect(status().isBadRequest());
+        perform(driverRequest(userId("driver@example.com"), "LICENSE-3"), operatorToken)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Resource already registered"));
+
+        perform(vehicleRequest("abc1d23"), operatorToken)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Resource already registered"));
+        perform(get("/api/v1/vehicles/{id}", vehicleId), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plate").value("ABC1D23"));
+        perform(get("/api/v1/drivers/{id}", driverId), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.licenseNumber").value("LICENSE-1"));
+        perform(get("/api/v1/drivers"), operatorToken).andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    private ResultActions perform(MockHttpServletRequestBuilder request, String token) throws Exception {
+        return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+    }
+
+    private ResultActions advance(String deliveryId, String token) throws Exception {
+        return perform(patch("/api/v1/deliveries/{id}/status", deliveryId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"IN_TRANSIT\"}"), token);
+    }
+
+    private ResultActions createPlan(String planDriverId, String... deliveryIds) throws Exception {
+        String ids = String.join("\",\"", deliveryIds);
+        String idList = deliveryIds.length == 0 ? "[]" : "[\"" + ids + "\"]";
+        return perform(post("/api/v1/route-plans")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"driverId\":\"%s\",\"vehicleId\":\"%s\",\"plannedDate\":\"2026-11-05\",\"deliveryIds\":%s}"
+                        .formatted(planDriverId, vehicleId, idList)), operatorToken);
+    }
+
+    private String createUser(String email, Role role) {
+        userService.create(new CreateUserCommand(email, PASSWORD, role));
+        return email;
+    }
+
+    private String userId(String email) {
+        return jdbcTemplate.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email).toString();
+    }
+
+    private String tokenFor(String email) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.accessToken");
+    }
+
+    private MockHttpServletRequestBuilder driverRequest(String userId, String license) {
+        return post("/api/v1/drivers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":\"%s\",\"name\":\"Ana Souza\",\"licenseNumber\":\"%s\"}".formatted(userId, license));
+    }
+
+    private MockHttpServletRequestBuilder vehicleRequest(String plate) {
+        return post("/api/v1/vehicles")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"plate\":\"%s\",\"model\":\"Fiat Fiorino\"}".formatted(plate));
+    }
+
+    private String createDriver(String userId, String license) throws Exception {
+        String response = perform(driverRequest(userId, license), operatorToken)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
+    private String createVehicle(String plate) throws Exception {
+        String response = perform(vehicleRequest(plate), operatorToken)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
+    private String createDelivery() throws Exception {
+        String response = perform(post("/api/v1/deliveries")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "description": "Medical supplies",
+                          "pickupAddress": "1 Pickup Street, Sao Paulo",
+                          "pickupLatitude": -23.550520,
+                          "pickupLongitude": -46.633308,
+                          "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
+                          "deliveryLatitude": -22.906847,
+                          "deliveryLongitude": -43.172897,
+                          "priority": "HIGH"
+                        }
+                        """), operatorToken)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+}

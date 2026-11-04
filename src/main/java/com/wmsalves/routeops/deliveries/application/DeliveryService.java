@@ -16,10 +16,12 @@ import java.util.UUID;
 public class DeliveryService {
 
     private final DeliveryRepository repository;
+    private final AssignedDeliveries assignedDeliveries;
     private final Clock clock;
 
-    public DeliveryService(DeliveryRepository repository, Clock clock) {
+    public DeliveryService(DeliveryRepository repository, AssignedDeliveries assignedDeliveries, Clock clock) {
         this.repository = repository;
+        this.assignedDeliveries = assignedDeliveries;
         this.clock = clock;
     }
 
@@ -32,12 +34,16 @@ public class DeliveryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Delivery> list(DeliveryFilter filter, Pageable pageable) {
-        return repository.findAll(filter, pageable);
+    public Page<Delivery> list(DeliveryFilter filter, Pageable pageable, DeliveryAccess access) {
+        DeliveryFilter effectiveFilter = access.isRestricted()
+                ? filter.restrictedTo(assignedDeliveries.forUser(access.restrictedToUserId()))
+                : filter;
+        return repository.findAll(effectiveFilter, pageable);
     }
 
     @Transactional(readOnly = true)
-    public Delivery get(UUID id) {
+    public Delivery get(UUID id, DeliveryAccess access) {
+        ensureReachable(id, access);
         return findOrThrow(id);
     }
 
@@ -54,7 +60,8 @@ public class DeliveryService {
     }
 
     @Transactional
-    public Delivery changeStatus(UUID id, DeliveryStatus targetStatus) {
+    public Delivery changeStatus(UUID id, DeliveryStatus targetStatus, DeliveryAccess access) {
+        ensureReachable(id, access);
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(targetStatus, clock);
         return repository.save(delivery);
@@ -65,6 +72,13 @@ public class DeliveryService {
         Delivery delivery = findOrThrow(id);
         delivery.cancel(clock);
         return repository.save(delivery);
+    }
+
+    /** Responde como "não encontrada" para não revelar a um motorista quais outras entregas existem. */
+    private void ensureReachable(UUID id, DeliveryAccess access) {
+        if (access.isRestricted() && !assignedDeliveries.forUser(access.restrictedToUserId()).contains(id)) {
+            throw new DeliveryNotFoundException(id);
+        }
     }
 
     private Delivery findOrThrow(UUID id) {

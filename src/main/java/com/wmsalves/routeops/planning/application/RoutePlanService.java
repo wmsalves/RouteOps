@@ -1,0 +1,74 @@
+package com.wmsalves.routeops.planning.application;
+
+import com.wmsalves.routeops.deliveries.application.DeliveryAccess;
+import com.wmsalves.routeops.deliveries.application.DeliveryService;
+import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import com.wmsalves.routeops.fleet.application.DriverService;
+import com.wmsalves.routeops.fleet.application.VehicleService;
+import com.wmsalves.routeops.fleet.domain.model.Driver;
+import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
+import com.wmsalves.routeops.planning.domain.model.RoutePlan;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class RoutePlanService {
+
+    private final RoutePlanRepository repository;
+    private final DriverService driverService;
+    private final VehicleService vehicleService;
+    private final DeliveryService deliveryService;
+    private final Clock clock;
+
+    public RoutePlanService(RoutePlanRepository repository, DriverService driverService,
+                            VehicleService vehicleService, DeliveryService deliveryService, Clock clock) {
+        this.repository = repository;
+        this.driverService = driverService;
+        this.vehicleService = vehicleService;
+        this.deliveryService = deliveryService;
+        this.clock = clock;
+    }
+
+    /** Roda em uma única transação: se uma entrega não puder ser planejada, nenhuma muda de status. */
+    @Transactional
+    public RoutePlan create(CreateRoutePlanCommand command) {
+        driverService.get(command.driverId());
+        vehicleService.get(command.vehicleId());
+        RoutePlan plan = RoutePlan.create(command.driverId(), command.vehicleId(), command.plannedDate(),
+                command.deliveryIds(), clock);
+        plan.getDeliveryIds().forEach(deliveryId ->
+                deliveryService.changeStatus(deliveryId, DeliveryStatus.PLANNED, DeliveryAccess.unrestricted()));
+        return repository.save(plan);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<RoutePlan> list(Optional<UUID> driverUserId, Pageable pageable) {
+        if (driverUserId.isEmpty()) {
+            return repository.findAll(pageable);
+        }
+        return driverService.findByUserId(driverUserId.get())
+                .map(driver -> repository.findByDriverId(driver.getId(), pageable))
+                .orElseGet(() -> Page.empty(pageable));
+    }
+
+    @Transactional(readOnly = true)
+    public RoutePlan get(UUID id, Optional<UUID> driverUserId) {
+        RoutePlan plan = repository.findById(id).orElseThrow(() -> new RoutePlanNotFoundException(id));
+        if (driverUserId.isPresent()) {
+            boolean ownPlan = driverService.findByUserId(driverUserId.get())
+                    .map(Driver::getId)
+                    .filter(plan.getDriverId()::equals)
+                    .isPresent();
+            if (!ownPlan) {
+                throw new RoutePlanNotFoundException(id);
+            }
+        }
+        return plan;
+    }
+}

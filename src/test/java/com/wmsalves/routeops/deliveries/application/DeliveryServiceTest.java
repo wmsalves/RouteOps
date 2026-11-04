@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +31,7 @@ class DeliveryServiceTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-10T10:00:00Z"), ZoneOffset.UTC);
     private static final UUID ID = UUID.randomUUID();
+    private static final UUID DRIVER_USER_ID = UUID.randomUUID();
 
     private FakeDeliveryRepository repository;
     private DeliveryService service;
@@ -37,7 +39,7 @@ class DeliveryServiceTest {
     @BeforeEach
     void setUp() {
         repository = new FakeDeliveryRepository();
-        service = new DeliveryService(repository, CLOCK);
+        service = new DeliveryService(repository, userId -> userId.equals(DRIVER_USER_ID) ? Set.of(ID) : Set.of(), CLOCK);
     }
 
     @Test
@@ -80,9 +82,43 @@ class DeliveryServiceTest {
     void shouldPassFilterToRepository() {
         DeliveryFilter filter = new DeliveryFilter(DeliveryStatus.PLANNED, DeliveryPriority.HIGH);
 
-        service.list(filter, PageRequest.of(0, 10));
+        service.list(filter, PageRequest.of(0, 10), DeliveryAccess.unrestricted());
 
         assertThat(repository.lastFilter).isEqualTo(filter);
+    }
+
+    @Test
+    void shouldRestrictDriverListingToAssignedDeliveriesAndKeepOtherCriteria() {
+        DeliveryFilter filter = new DeliveryFilter(DeliveryStatus.PLANNED, DeliveryPriority.HIGH);
+
+        service.list(filter, PageRequest.of(0, 10), DeliveryAccess.restrictedTo(DRIVER_USER_ID));
+
+        assertThat(repository.lastFilter.ids()).containsExactly(ID);
+        assertThat(repository.lastFilter.status()).isEqualTo(DeliveryStatus.PLANNED);
+        assertThat(repository.lastFilter.priority()).isEqualTo(DeliveryPriority.HIGH);
+    }
+
+    @Test
+    void shouldRestrictDriverWithoutAssignmentsToAnEmptySet() {
+        service.list(new DeliveryFilter(null, null), PageRequest.of(0, 10),
+                DeliveryAccess.restrictedTo(UUID.randomUUID()));
+
+        assertThat(repository.lastFilter.ids()).isEmpty();
+    }
+
+    @Test
+    void shouldLetDriverReachOnlyAssignedDelivery() {
+        repository.store(deliveryAt(DeliveryStatus.PLANNED, 1L));
+        DeliveryAccess assigned = DeliveryAccess.restrictedTo(DRIVER_USER_ID);
+        DeliveryAccess unassigned = DeliveryAccess.restrictedTo(UUID.randomUUID());
+
+        assertThat(service.get(ID, assigned).getId()).isEqualTo(ID);
+        assertThat(service.changeStatus(ID, DeliveryStatus.IN_TRANSIT, assigned).getStatus())
+                .isEqualTo(DeliveryStatus.IN_TRANSIT);
+        assertThatThrownBy(() -> service.get(ID, unassigned)).isInstanceOf(DeliveryNotFoundException.class);
+        assertThatThrownBy(() -> service.changeStatus(ID, DeliveryStatus.DELIVERED, unassigned))
+                .isInstanceOf(DeliveryNotFoundException.class);
+        assertThat(repository.saveCount).isEqualTo(1);
     }
 
     private static Delivery deliveryAt(DeliveryStatus status, long version) {

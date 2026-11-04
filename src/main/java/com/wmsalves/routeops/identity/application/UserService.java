@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class UserService {
@@ -33,6 +35,11 @@ public class UserService {
             throw new EmailAlreadyInUseException(email);
         }
         return repository.save(User.create(email, passwordEncoder.encode(command.password()), command.role(), clock));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<User> find(UUID id) {
+        return repository.findById(id);
     }
 
     @Transactional(readOnly = true)

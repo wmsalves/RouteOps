@@ -4,7 +4,7 @@ RouteOps is a portfolio-grade API for delivery management and, in future iterati
 
 ## Scope
 
-The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
+The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. Drivers and vehicles can be registered, and route plans assign ordered deliveries to them, but the stop order is chosen by the operator. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
 
 ## Architecture
 
@@ -19,6 +19,8 @@ com.wmsalves.routeops
 │       ├── persistence     # JPA entity, mapper, and PostgreSQL adapter
 │       └── web             # REST controller and API DTOs
 ├── identity                # Users, login, JWT issuing, and access rules (same layers)
+├── fleet                   # Drivers and vehicles (same layers)
+├── planning                # Route plans that assign deliveries (same layers)
 └── shared.infrastructure   # Cross-cutting configuration and error handling
 ```
 
@@ -113,6 +115,12 @@ All dates are represented in UTC using ISO 8601.
 | ------- | ----------------------------------- | -------------------------------------------------------- | ----------------------------- |
 | `POST`  | `/api/v1/auth/login`                | Obtain an access token                                   | Public                        |
 | `POST`  | `/api/v1/users`                     | Create a user                                            | `ADMIN`                       |
+| `POST`  | `/api/v1/drivers`                   | Register a driver for a user with the `DRIVER` role      | `ADMIN`, `OPERATOR`           |
+| `GET`   | `/api/v1/drivers`, `/{id}`          | List drivers or retrieve one                             | `ADMIN`, `OPERATOR`           |
+| `POST`  | `/api/v1/vehicles`                  | Register a vehicle                                       | `ADMIN`, `OPERATOR`           |
+| `GET`   | `/api/v1/vehicles`, `/{id}`         | List vehicles or retrieve one                            | `ADMIN`, `OPERATOR`           |
+| `POST`  | `/api/v1/route-plans`               | Create a route plan                                      | `ADMIN`, `OPERATOR`           |
+| `GET`   | `/api/v1/route-plans`, `/{id}`      | List route plans or retrieve one                         | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `POST`  | `/api/v1/deliveries`                | Create a delivery                                        | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |
@@ -120,7 +128,22 @@ All dates are represented in UTC using ISO 8601.
 | `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                                | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           | `ADMIN`, `OPERATOR`           |
 
-Drivers are not yet linked to specific deliveries, so a `DRIVER` can read and advance any delivery until driver assignment exists.
+A `DRIVER` only reaches deliveries and route plans assigned to them; any other ID answers `404`, so drivers cannot discover what else exists.
+
+## Route plans
+
+A route plan assigns deliveries to a driver and a vehicle for a date. The order of `deliveryIds` is the stop order:
+
+```json
+{
+  "driverId": "6f1c1f0e-2f6e-4b7e-9a51-0d3a5b7c9e11",
+  "vehicleId": "0b7d2c34-8e1a-4c59-b6f2-7a9e3d1c5f22",
+  "plannedDate": "2026-11-05",
+  "deliveryIds": ["3a2f9c10-5d7b-4e8a-9c31-1b6d4f8a2e33", "9c4e7b21-1f3a-4d6c-8e52-6a2c9d0b7f44"]
+}
+```
+
+Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one plan. Plans cannot be edited or cancelled yet, so a delivery added to a plan by mistake can only be cancelled.
 
 The list endpoint also accepts optional `status` and `priority` filters, for example `?status=PLANNED&priority=HIGH`.
 
@@ -183,7 +206,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Introduce drivers, vehicles, and route plans inside the modular monolith.
+1. Add a route plan lifecycle: editing, cancellation that releases deliveries, and start and completion.
 2. Implement real route optimization using a routing provider and auditable planning constraints.
 3. Add user management, refresh tokens, and login rate limiting.
 4. Add observability, idempotency, and richer operational metrics.

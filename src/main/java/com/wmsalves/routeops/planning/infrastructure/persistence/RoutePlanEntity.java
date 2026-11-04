@@ -1,0 +1,47 @@
+package com.wmsalves.routeops.planning.infrastructure.persistence;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Entity
+@Table(name = "route_plans")
+class RoutePlanEntity {
+
+    @Id
+    UUID id;
+
+    @Column(name = "driver_id", nullable = false)
+    UUID driverId;
+
+    @Column(name = "vehicle_id", nullable = false)
+    UUID vehicleId;
+
+    @Column(name = "planned_date", nullable = false)
+    LocalDate plannedDate;
+
+    @ElementCollection
+    @CollectionTable(name = "route_plan_stops", joinColumns = @JoinColumn(name = "route_plan_id"))
+    @OrderColumn(name = "stop_order")
+    @Column(name = "delivery_id", nullable = false)
+    @BatchSize(size = 100)
+    List<UUID> deliveryIds = new ArrayList<>();
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    Instant createdAt;
+
+    protected RoutePlanEntity() {
+    }
+}

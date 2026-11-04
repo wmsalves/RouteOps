@@ -33,7 +33,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -136,16 +135,8 @@ class AuthenticationIT {
     }
 
     @Test
-    void shouldLetDriversReadAndAdvanceButNotManageDeliveries() throws Exception {
+    void shouldNotLetDriversManageDeliveries() throws Exception {
         String id = createDelivery(operatorToken);
-
-        mockMvc.perform(get("/api/v1/deliveries/{id}", id).header(HttpHeaders.AUTHORIZATION, bearer(driverToken)))
-                .andExpect(status().isOk());
-        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(driverToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"PLANNED\"}"))
-                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/deliveries/{id}/cancel", id)
                         .header(HttpHeaders.AUTHORIZATION, bearer(driverToken)))

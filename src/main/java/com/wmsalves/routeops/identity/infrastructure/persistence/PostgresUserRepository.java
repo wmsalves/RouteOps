@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 class PostgresUserRepository implements UserRepository {
@@ -25,6 +26,11 @@ class PostgresUserRepository implements UserRepository {
             // Dois cadastros simultâneos podem passar pela verificação prévia; o índice único decide.
             throw new EmailAlreadyInUseException(user.getEmail());
         }
+    }
+
+    @Override
+    public Optional<User> findById(UUID id) {
+        return repository.findById(id).map(UserPersistenceMapper::toDomain);
     }
 
     @Override

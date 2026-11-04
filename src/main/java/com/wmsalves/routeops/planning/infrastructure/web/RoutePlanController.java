@@ -1,0 +1,88 @@
+package com.wmsalves.routeops.planning.infrastructure.web;
+
+import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
+import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
+import com.wmsalves.routeops.planning.application.RoutePlanService;
+import com.wmsalves.routeops.planning.domain.model.RoutePlan;
+import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/route-plans")
+@Tag(name = "Route plans", description = "Assign ordered deliveries to a driver and a vehicle")
+public class RoutePlanController {
+
+    private final RoutePlanService service;
+
+    public RoutePlanController(RoutePlanService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create a route plan and move its deliveries to PLANNED")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Route plan created"),
+            @ApiResponse(responseCode = "400", description = "Invalid request"),
+            @ApiResponse(responseCode = "404", description = "Driver, vehicle or delivery not found"),
+            @ApiResponse(responseCode = "409", description = "A delivery is not in CREATED or is already planned")
+    })
+    RoutePlanResponse create(@Valid @RequestBody CreateRoutePlanRequest request) {
+        return RoutePlanResponse.from(service.create(new CreateRoutePlanCommand(request.driverId(),
+                request.vehicleId(), request.plannedDate(), request.deliveryIds())));
+    }
+
+    @GetMapping
+    @Operation(summary = "List route plans; drivers see only their own")
+    PageResponse<RoutePlanResponse> list(@RequestParam(defaultValue = "0") int page,
+                                         @RequestParam(defaultValue = "20") int size,
+                                         @Parameter(hidden = true) Authentication authentication) {
+        return PageResponse.from(service.list(AuthenticatedDriver.userIdOf(authentication),
+                PageResponse.newestFirst(page, size)), RoutePlanResponse::from);
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Get a route plan by ID; drivers can read only their own")
+    RoutePlanResponse get(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return RoutePlanResponse.from(service.get(id, AuthenticatedDriver.userIdOf(authentication)));
+    }
+
+    public record CreateRoutePlanRequest(
+            @NotNull UUID driverId,
+            @NotNull UUID vehicleId,
+            @NotNull LocalDate plannedDate,
+            @NotEmpty List<@NotNull UUID> deliveryIds
+    ) {
+    }
+
+    public record RoutePlanResponse(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,
+                                    List<UUID> deliveryIds, Instant createdAt) {
+
+        static RoutePlanResponse from(RoutePlan plan) {
+            return new RoutePlanResponse(plan.getId(), plan.getDriverId(), plan.getVehicleId(),
+                    plan.getPlannedDate(), plan.getDeliveryIds(), plan.getCreatedAt());
+        }
+    }
+}

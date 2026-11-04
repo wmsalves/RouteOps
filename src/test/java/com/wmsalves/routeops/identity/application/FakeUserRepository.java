@@ -5,6 +5,7 @@ import com.wmsalves.routeops.identity.domain.model.User;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 public final class FakeUserRepository implements UserRepository {
 
@@ -14,6 +15,11 @@ public final class FakeUserRepository implements UserRepository {
     public User save(User user) {
         usersByEmail.put(user.getEmail(), user);
         return user;
+    }
+
+    @Override
+    public Optional<User> findById(UUID id) {
+        return usersByEmail.values().stream().filter(user -> user.getId().equals(id)).findFirst();
     }
 
     @Override

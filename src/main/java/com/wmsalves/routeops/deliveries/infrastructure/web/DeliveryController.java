@@ -1,20 +1,23 @@
 package com.wmsalves.routeops.deliveries.infrastructure.web;
 
+import com.wmsalves.routeops.deliveries.application.DeliveryAccess;
 import com.wmsalves.routeops.deliveries.application.DeliveryFilter;
 import com.wmsalves.routeops.deliveries.application.DeliveryService;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
+import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,7 +37,6 @@ import java.util.UUID;
 @Tag(name = "Deliveries", description = "Manage delivery records and their lifecycle")
 public class DeliveryController {
 
-    private static final int MAX_PAGE_SIZE = 100;
     private final DeliveryService service;
 
     public DeliveryController(DeliveryService service) {
@@ -60,19 +62,18 @@ public class DeliveryController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) DeliveryStatus status,
-            @RequestParam(required = false) DeliveryPriority priority) {
-        int safePage = Math.max(page, 0);
-        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+            @RequestParam(required = false) DeliveryPriority priority,
+            @Parameter(hidden = true) Authentication authentication) {
         DeliveryFilter filter = new DeliveryFilter(status, priority);
-        return PageResponse.from(service.list(filter, pageable), DeliveryResponse::from);
+        return PageResponse.from(service.list(filter, PageResponse.newestFirst(page, size), access(authentication)),
+                DeliveryResponse::from);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a delivery by ID")
     @ApiResponse(responseCode = "404", description = "Delivery not found", content = @Content(schema = @Schema(implementation = org.springframework.http.ProblemDetail.class)))
-    DeliveryResponse get(@PathVariable UUID id) {
-        return DeliveryResponse.from(service.get(id));
+    DeliveryResponse get(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return DeliveryResponse.from(service.get(id, access(authentication)));
     }
 
     @PutMapping("/{id}")
@@ -95,8 +96,9 @@ public class DeliveryController {
             @ApiResponse(responseCode = "409", description = "Invalid status transition")
     })
     DeliveryResponse changeStatus(@PathVariable UUID id,
-                                  @Valid @RequestBody UpdateDeliveryStatusRequest request) {
-        return DeliveryResponse.from(service.changeStatus(id, request.status()));
+                                  @Valid @RequestBody UpdateDeliveryStatusRequest request,
+                                  @Parameter(hidden = true) Authentication authentication) {
+        return DeliveryResponse.from(service.changeStatus(id, request.status(), access(authentication)));
     }
 
     @PostMapping("/{id}/cancel")
@@ -108,5 +110,11 @@ public class DeliveryController {
     })
     DeliveryResponse cancel(@PathVariable UUID id) {
         return DeliveryResponse.from(service.cancel(id));
+    }
+
+    private static DeliveryAccess access(Authentication authentication) {
+        return AuthenticatedDriver.userIdOf(authentication)
+                .map(DeliveryAccess::restrictedTo)
+                .orElseGet(DeliveryAccess::unrestricted);
     }
 }

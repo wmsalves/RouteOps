@@ -51,6 +51,9 @@ class PostgresDeliveryRepository implements DeliveryRepository {
             if (filter.priority() != null) {
                 predicates.add(builder.equal(root.get("priority"), filter.priority()));
             }
+            if (filter.ids() != null) {
+                predicates.add(filter.ids().isEmpty() ? builder.disjunction() : root.get("id").in(filter.ids()));
+            }
             return builder.and(predicates.toArray(Predicate[]::new));
         };
     }

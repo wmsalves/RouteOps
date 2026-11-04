@@ -1,0 +1,18 @@
+package com.wmsalves.routeops.planning.infrastructure.persistence;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.UUID;
+
+interface SpringDataRoutePlanRepository extends JpaRepository<RoutePlanEntity, UUID> {
+
+    Page<RoutePlanEntity> findByDriverId(UUID driverId, Pageable pageable);
+
+    @Query("select deliveryId from RoutePlanEntity plan join plan.deliveryIds deliveryId where plan.driverId = :driverId")
+    List<UUID> findDeliveryIdsByDriverId(@Param("driverId") UUID driverId);
+}

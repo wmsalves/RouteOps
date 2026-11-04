@@ -4,9 +4,17 @@ import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableExce
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
+import com.wmsalves.routeops.fleet.domain.exception.DriverAlreadyRegisteredException;
+import com.wmsalves.routeops.fleet.domain.exception.DriverNotFoundException;
+import com.wmsalves.routeops.fleet.domain.exception.InvalidDriverUserException;
+import com.wmsalves.routeops.fleet.domain.exception.VehicleAlreadyRegisteredException;
+import com.wmsalves.routeops.fleet.domain.exception.VehicleNotFoundException;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
+import com.wmsalves.routeops.planning.domain.exception.DeliveryAlreadyPlannedException;
+import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
+import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -63,6 +71,28 @@ public class GlobalExceptionHandler {
                                                                 HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "Delivery version conflict",
                 "The delivery was modified by another request; reload it and try again", request);
+    }
+
+    @ExceptionHandler({DriverNotFoundException.class, VehicleNotFoundException.class,
+            RoutePlanNotFoundException.class})
+    ResponseEntity<ProblemDetail> handleResourceNotFound(RuntimeException exception, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "Resource not found", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler({DriverAlreadyRegisteredException.class, VehicleAlreadyRegisteredException.class})
+    ResponseEntity<ProblemDetail> handleAlreadyRegistered(RuntimeException exception, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Resource already registered", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DeliveryAlreadyPlannedException.class)
+    ResponseEntity<ProblemDetail> handleAlreadyPlanned(DeliveryAlreadyPlannedException exception,
+                                                        HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Delivery already planned", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler({InvalidDriverUserException.class, InvalidRoutePlanException.class})
+    ResponseEntity<ProblemDetail> handleInvalidReference(RuntimeException exception, HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
