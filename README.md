@@ -4,7 +4,7 @@ RouteOps is a portfolio-grade API for delivery management and, in future iterati
 
 ## Scope
 
-The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. Drivers and vehicles can be registered, and route plans assign ordered deliveries to them, but the stop order is chosen by the operator. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
+The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. Drivers and vehicles can be registered, and route plans assign ordered deliveries to them, but the stop order is chosen by the operator. A web console in `web/` covers these flows. It does not yet calculate routes, communicate through Kafka, cache with Redis, or deploy cloud infrastructure.
 
 ## Architecture
 
@@ -38,6 +38,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 - Spring Boot Actuator
 - Springdoc OpenAPI / Swagger UI
 - JUnit 5, Mockito (through Spring Boot Test), and Testcontainers
+- React, TypeScript, Vite, and Vitest (web console)
 - Docker Compose
 - GitHub Actions
 
@@ -46,6 +47,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 - Java 25 or newer (the project compiles with a Java 25 release target)
 - Docker with Docker Compose
 - No local Maven installation is required
+- Node.js 24 or newer for the web console
 
 ## Run locally
 
@@ -82,6 +84,22 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 ```
 
 `test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker. The CI workflow executes `verify` on every pull request and push to `main`.
+
+## Web console
+
+`web/` holds a React console in Brazilian Portuguese for trying the API without Swagger: login, deliveries, route plans, drivers, vehicles, and users. Screens adapt to the role, while the API remains the authority on permissions.
+
+With the API running on port 8080:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173> and log in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
+
+To register a driver, an administrator creates a user with the driver role under **Usuários** and follows the link to **Motoristas**. The console offers no action to move a delivery from `CREATED` to `PLANNED` by hand, because only a route plan should do that. Validation messages come from the API, so some appear in English. The session token is kept in `sessionStorage` and is lost when the tab closes.
 
 ## Authentication
 
@@ -220,7 +238,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Add an operations frontend for logging in, managing deliveries, and running route plans.
+1. Run the full stack against PostgreSQL locally and show deliveries and routes on a map.
 2. Implement real route optimization using a routing provider and auditable planning constraints.
 3. Add user management, refresh tokens, and login rate limiting.
 4. Add observability, idempotency, and richer operational metrics.

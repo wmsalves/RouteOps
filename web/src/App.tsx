@@ -1,0 +1,48 @@
+import type { ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth, useSession } from './auth/AuthContext';
+import { Layout } from './components/Layout';
+import { DeliveriesPage } from './pages/DeliveriesPage';
+import { DriversPage, VehiclesPage } from './pages/FleetPages';
+import { LoginPage } from './pages/LoginPage';
+import { RoutePlansPage } from './pages/RoutePlansPage';
+import { UsersPage } from './pages/UsersPage';
+import { isBackOffice } from './rules';
+
+function BackOfficeOnly({ children }: { children: ReactNode }) {
+  const { role } = useSession();
+  return isBackOffice(role) ? children : <Navigate to="/entregas" replace />;
+}
+
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { role } = useSession();
+  return role === 'ADMIN' ? children : <Navigate to="/entregas" replace />;
+}
+
+function AppRoutes() {
+  const { session } = useAuth();
+  if (!session) return <LoginPage />;
+
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/entregas" element={<DeliveriesPage />} />
+        <Route path="/planos" element={<RoutePlansPage />} />
+        <Route path="/motoristas" element={<BackOfficeOnly><DriversPage /></BackOfficeOnly>} />
+        <Route path="/veiculos" element={<BackOfficeOnly><VehiclesPage /></BackOfficeOnly>} />
+        <Route path="/usuarios" element={<AdminOnly><UsersPage /></AdminOnly>} />
+        <Route path="*" element={<Navigate to="/entregas" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

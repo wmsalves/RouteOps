@@ -1,0 +1,70 @@
+import { useState, type ReactNode } from 'react';
+import { ApiError } from '../api/client';
+import type { Page } from '../api/types';
+
+export function ErrorMessage({ message }: { message: string | null }) {
+  return message ? <p className="error" role="alert">{message}</p> : null;
+}
+
+export function describeError(failure: unknown): string {
+  if (failure instanceof ApiError && Object.keys(failure.fieldErrors).length > 0) {
+    const fields = Object.entries(failure.fieldErrors).map(([field, message]) => `${field}: ${message}`);
+    return `${failure.message} (${fields.join('; ')})`;
+  }
+  return (failure as Error).message;
+}
+
+/** Executa uma ação da API, guardando o erro e bloqueando o botão enquanto ela não termina. */
+export function useAction() {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (failure) {
+      setError(describeError(failure));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { error, busy, run };
+}
+
+export function Pagination({ page, onChange }: { page: Page<unknown>; onChange: (page: number) => void }) {
+  if (page.totalPages <= 1) return null;
+  return (
+    <nav className="pagination" aria-label="Paginação">
+      <button type="button" disabled={page.first} onClick={() => onChange(page.page - 1)}>Anterior</button>
+      <span>Página {page.page + 1} de {page.totalPages}</span>
+      <button type="button" disabled={page.last} onClick={() => onChange(page.page + 1)}>Próxima</button>
+    </nav>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function StatusBadge({ status, label }: { status: string; label: string }) {
+  return <span className={`badge badge-${status.toLowerCase()}`}>{label}</span>;
+}
+
+export function PageHeader({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <h1>{title}</h1>
+      {action}
+    </header>
+  );
+}

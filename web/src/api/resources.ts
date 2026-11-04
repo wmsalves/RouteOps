@@ -1,0 +1,51 @@
+import { queryString, request } from './client';
+import type {
+  Delivery,
+  DeliveryDetails,
+  DeliveryPriority,
+  DeliveryStatus,
+  Driver,
+  Page,
+  Role,
+  RoutePlan,
+  User,
+  Vehicle,
+} from './types';
+
+const MAX_PAGE_SIZE = 100;
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<{ accessToken: string }>('/api/v1/auth/login', { method: 'POST', body: { email, password } }),
+
+  listDeliveries: (params: { page?: number; size?: number; status?: DeliveryStatus | ''; priority?: DeliveryPriority | '' }) =>
+    request<Page<Delivery>>(`/api/v1/deliveries${queryString(params)}`),
+  createDelivery: (details: DeliveryDetails) =>
+    request<Delivery>('/api/v1/deliveries', { method: 'POST', body: details }),
+  updateDelivery: (id: string, details: DeliveryDetails, version: number) =>
+    request<Delivery>(`/api/v1/deliveries/${id}`, { method: 'PUT', body: { ...details, version } }),
+  changeDeliveryStatus: (id: string, status: DeliveryStatus) =>
+    request<Delivery>(`/api/v1/deliveries/${id}/status`, { method: 'PATCH', body: { status } }),
+  cancelDelivery: (id: string) => request<Delivery>(`/api/v1/deliveries/${id}/cancel`, { method: 'POST' }),
+  allDeliveries: () => request<Page<Delivery>>(`/api/v1/deliveries${queryString({ size: MAX_PAGE_SIZE })}`),
+
+  listDrivers: (page = 0, size = MAX_PAGE_SIZE) =>
+    request<Page<Driver>>(`/api/v1/drivers${queryString({ page, size })}`),
+  createDriver: (body: { userId: string; name: string; licenseNumber: string }) =>
+    request<Driver>('/api/v1/drivers', { method: 'POST', body }),
+
+  listVehicles: (page = 0, size = MAX_PAGE_SIZE) =>
+    request<Page<Vehicle>>(`/api/v1/vehicles${queryString({ page, size })}`),
+  createVehicle: (body: { plate: string; model: string }) =>
+    request<Vehicle>('/api/v1/vehicles', { method: 'POST', body }),
+
+  listRoutePlans: (page = 0, size = 20) =>
+    request<Page<RoutePlan>>(`/api/v1/route-plans${queryString({ page, size })}`),
+  createRoutePlan: (body: { driverId: string; vehicleId: string; plannedDate: string; deliveryIds: string[] }) =>
+    request<RoutePlan>('/api/v1/route-plans', { method: 'POST', body }),
+  runRoutePlanAction: (id: string, action: 'start' | 'complete' | 'cancel') =>
+    request<RoutePlan>(`/api/v1/route-plans/${id}/${action}`, { method: 'POST' }),
+
+  createUser: (body: { email: string; password: string; role: Role }) =>
+    request<User>('/api/v1/users', { method: 'POST', body }),
+};
