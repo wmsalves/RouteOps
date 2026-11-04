@@ -1,0 +1,15 @@
+# Apenas para desenvolvimento local, ativado com ./mvnw spring-boot:run -Pdev.
+# O segredo e a senha abaixo são públicos de propósito: sem o H2, que só existe nesse perfil Maven, a aplicação não sobe.
+spring:
+  datasource:
+    url: jdbc:h2:file:./.data/routeops;MODE=PostgreSQL
+    username: sa
+    password: ""
+
+routeops:
+  security:
+    jwt:
+      secret: local-development-only-secret-do-not-deploy
+    admin:
+      email: admin@routeops.local
+      password: routeops-dev-password

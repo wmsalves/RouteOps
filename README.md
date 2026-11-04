@@ -45,11 +45,25 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 ## Requirements
 
 - Java 25 or newer (the project compiles with a Java 25 release target)
-- Docker with Docker Compose
 - No local Maven installation is required
 - Node.js 24 or newer for the web console
+- Docker with Docker Compose, only to run against PostgreSQL or to run the integration tests
 
-## Run locally
+## Run locally without Docker
+
+The `dev` Maven profile runs the application on an embedded H2 database, with no configuration:
+
+```bash
+./mvnw spring-boot:run -Pdev
+```
+
+On Windows PowerShell, use `./mvnw.cmd spring-boot:run "-Pdev"`.
+
+Data is kept in `.data/`, which Git ignores; delete that folder to start over. The first run creates the administrator `admin@routeops.local` with the password `routeops-dev-password`.
+
+These credentials and the signing secret are public, so use this mode only on your own machine. H2 is left out of the default build, so the application does not start with these settings in a normal deployment. H2 only imitates PostgreSQL, so the CI workflow remains the check against the real database.
+
+## Run locally with PostgreSQL
 
 1. Copy `.env.example` to `.env` and set `JWT_SECRET` to a random value with at least 32 characters; the application refuses to start without it. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create the first administrator. Both Docker Compose and Spring Boot load this file.
 2. Start PostgreSQL:
@@ -83,7 +97,7 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 ./mvnw verify
 ```
 
-`test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker. The CI workflow executes `verify` on every pull request and push to `main`.
+`test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker; without it, those tests are skipped and the build still succeeds. The CI workflow executes `verify` on every pull request and push to `main`.
 
 ## Web console
 
@@ -97,7 +111,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173> and log in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
+Open <http://localhost:5173> and log in with the administrator of the mode you are running. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
 
 Route plans can be shown on a map, in the plan form and through **Ver mapa** on each plan, with numbered stops joined by straight lines rather than roads. Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider.
 
@@ -254,9 +268,8 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Run the full stack against PostgreSQL locally.
-2. Use road distances from a routing provider and add planning constraints: vehicle capacity, time windows, and a starting depot.
-3. Add user management, refresh tokens, and login rate limiting.
-4. Add observability, idempotency, and richer operational metrics.
-5. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.
-6. Add cloud infrastructure and deployment environments after the API boundaries stabilize.
+1. Use road distances from a routing provider and add planning constraints: vehicle capacity, time windows, and a starting depot.
+2. Add user management, refresh tokens, and login rate limiting.
+3. Add observability, idempotency, and richer operational metrics.
+4. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.
+5. Add cloud infrastructure and deployment environments after the API boundaries stabilize.

@@ -114,4 +114,21 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Roda localmente sem Docker. O H2 fica fora do build padrão, então o perfil não funciona em produção. -->
+        <profile>
+            <id>dev</id>
+            <properties>
+                <spring-boot.run.profiles>dev</spring-boot.run.profiles>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>com.h2database</groupId>
+                    <artifactId>h2</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>
