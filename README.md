@@ -4,7 +4,7 @@ RouteOps is a portfolio-grade API for delivery management and, in future iterati
 
 ## Scope
 
-The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. Drivers and vehicles can be registered, and route plans assign ordered deliveries to them, but the stop order is chosen by the operator. A web console in `web/` covers these flows. It does not yet calculate routes, communicate through Kafka, cache with Redis, or deploy cloud infrastructure.
+The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. Drivers and vehicles can be registered, and route plans assign ordered deliveries to them, and the API can suggest a stop order for the operator to review. A web console in `web/` covers these flows. It does not yet calculate routes, communicate through Kafka, cache with Redis, or deploy cloud infrastructure.
 
 ## Architecture
 
@@ -177,6 +177,20 @@ PLANNED → IN_PROGRESS → COMPLETED
 
 Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `409 Conflict`.
 
+### Suggesting a stop order
+
+`POST /api/v1/route-plans/route-suggestions` receives up to 50 `deliveryIds` and returns a suggested order with its distance, without saving anything. `ADMIN` and `OPERATOR` can call it, and the web console offers it as **Sugerir ordem** in the plan form.
+
+```json
+{
+  "deliveryIds": ["9c4e7b21-1f3a-4d6c-8e52-6a2c9d0b7f44", "3a2f9c10-5d7b-4e8a-9c31-1b6d4f8a2e33"],
+  "originalDistanceKm": 742.3,
+  "suggestedDistanceKm": 518.9
+}
+```
+
+Deliveries are served one at a time, from pickup to dropoff. High priorities come first, then normal, then low, and distance is reduced within each priority, so a suggestion can be longer than the original order when priorities require it. The search is a heuristic (nearest neighbor, then 2-opt), so it does not guarantee the shortest order. Distances are straight lines, not road distances, and there is no vehicle capacity, time window, or starting depot yet.
+
 The list endpoint also accepts optional `status` and `priority` filters, for example `?status=PLANNED&priority=HIGH`.
 
 Example creation request:
@@ -238,8 +252,8 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Run the full stack against PostgreSQL locally and show deliveries and routes on a map.
-2. Implement real route optimization using a routing provider and auditable planning constraints.
+1. Run the full stack against PostgreSQL locally and show routes on a map.
+2. Use road distances from a routing provider and add planning constraints: vehicle capacity, time windows, and a starting depot.
 3. Add user management, refresh tokens, and login rate limiting.
 4. Add observability, idempotency, and richer operational metrics.
 5. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.

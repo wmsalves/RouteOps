@@ -59,6 +59,12 @@ export interface RoutePlan {
   version: number;
 }
 
+export interface RouteSuggestion {
+  deliveryIds: string[];
+  originalDistanceKm: number;
+  suggestedDistanceKm: number;
+}
+
 export interface User {
   id: string;
   email: string;

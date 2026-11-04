@@ -302,6 +302,86 @@ class RoutePlanIT {
                 .andExpect(jsonPath("$.status").value("IN_TRANSIT"));
     }
 
+    @Test
+    void shouldSuggestAShorterOrderWithoutChangingAnything() throws Exception {
+        String near = createDeliveryAt("-23.10", "HIGH");
+        String middle = createDeliveryAt("-23.50", "HIGH");
+        String far = createDeliveryAt("-23.90", "HIGH");
+
+        suggest(far, near, middle)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryIds.length()").value(3))
+                .andExpect(jsonPath("$.suggestedDistanceKm").isNumber())
+                .andDo(result -> {
+                    String json = result.getResponse().getContentAsString();
+                    double original = ((Number) JsonPath.read(json, "$.originalDistanceKm")).doubleValue();
+                    double suggested = ((Number) JsonPath.read(json, "$.suggestedDistanceKm")).doubleValue();
+                    if (suggested >= original) {
+                        throw new AssertionError("Expected %s to be shorter than %s".formatted(suggested, original));
+                    }
+                    String middleStop = JsonPath.read(json, "$.deliveryIds[1]");
+                    if (!middleStop.equals(middle)) {
+                        throw new AssertionError("Expected the middle delivery between the other two");
+                    }
+                });
+
+        perform(get("/api/v1/deliveries/{id}", near), operatorToken)
+                .andExpect(jsonPath("$.status").value("CREATED"));
+        perform(get("/api/v1/route-plans"), operatorToken)
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void shouldPutHigherPrioritiesFirstInTheSuggestion() throws Exception {
+        String low = createDeliveryAt("-23.10", "LOW");
+        String high = createDeliveryAt("-23.90", "HIGH");
+
+        suggest(low, high)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryIds[0]").value(high))
+                .andExpect(jsonPath("$.deliveryIds[1]").value(low));
+    }
+
+    @Test
+    void shouldValidateSuggestionRequests() throws Exception {
+        String delivery = createDelivery();
+
+        suggest(delivery, delivery).andExpect(status().isBadRequest());
+        suggest().andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.deliveryIds").exists());
+        suggest(UUID.randomUUID().toString()).andExpect(status().isNotFound());
+        perform(post("/api/v1/route-plans/route-suggestions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deliveryIds\":[\"%s\"]}".formatted(delivery)), driverToken)
+                .andExpect(status().isForbidden());
+    }
+
+    private ResultActions suggest(String... deliveryIds) throws Exception {
+        String idList = deliveryIds.length == 0 ? "[]" : "[\"" + String.join("\",\"", deliveryIds) + "\"]";
+        return perform(post("/api/v1/route-plans/route-suggestions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deliveryIds\":%s}".formatted(idList)), operatorToken);
+    }
+
+    private String createDeliveryAt(String latitude, String priority) throws Exception {
+        String response = perform(post("/api/v1/deliveries")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "description": "Delivery at %1$s",
+                          "pickupAddress": "Pickup at %1$s",
+                          "pickupLatitude": %1$s,
+                          "pickupLongitude": -46.60,
+                          "deliveryAddress": "Dropoff at %1$s",
+                          "deliveryLatitude": %1$s,
+                          "deliveryLongitude": -46.61,
+                          "priority": "%2$s"
+                        }
+                        """.formatted(latitude, priority)), operatorToken)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.id");
+    }
+
     private String planIdOf(ResultActions created) throws Exception {
         String response = created.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return JsonPath.read(response, "$.id");

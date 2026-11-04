@@ -27,6 +27,10 @@ export const roleLabels: Record<Role, string> = {
   DRIVER: 'Motorista',
 };
 
+export function formatKm(distanceKm: number): string {
+  return `${distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`;
+}
+
 export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-');
   return `${day}/${month}/${year}`;

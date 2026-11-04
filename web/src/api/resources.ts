@@ -8,6 +8,7 @@ import type {
   Page,
   Role,
   RoutePlan,
+  RouteSuggestion,
   User,
   Vehicle,
 } from './types';
@@ -43,6 +44,8 @@ export const api = {
     request<Page<RoutePlan>>(`/api/v1/route-plans${queryString({ page, size })}`),
   createRoutePlan: (body: { driverId: string; vehicleId: string; plannedDate: string; deliveryIds: string[] }) =>
     request<RoutePlan>('/api/v1/route-plans', { method: 'POST', body }),
+  suggestRouteOrder: (deliveryIds: string[]) =>
+    request<RouteSuggestion>('/api/v1/route-plans/route-suggestions', { method: 'POST', body: { deliveryIds } }),
   runRoutePlanAction: (id: string, action: 'start' | 'complete' | 'cancel') =>
     request<RoutePlan>(`/api/v1/route-plans/${id}/${action}`, { method: 'POST' }),
 

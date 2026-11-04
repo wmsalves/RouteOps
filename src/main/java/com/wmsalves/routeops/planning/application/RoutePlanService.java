@@ -2,12 +2,17 @@ package com.wmsalves.routeops.planning.application;
 
 import com.wmsalves.routeops.deliveries.application.DeliveryAccess;
 import com.wmsalves.routeops.deliveries.application.DeliveryService;
+import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.fleet.application.DriverService;
 import com.wmsalves.routeops.fleet.application.VehicleService;
 import com.wmsalves.routeops.fleet.domain.model.Driver;
+import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
+import com.wmsalves.routeops.planning.domain.model.RouteOptimizer;
+import com.wmsalves.routeops.planning.domain.model.RouteOptimizer.Point;
+import com.wmsalves.routeops.planning.domain.model.RouteOptimizer.Stop;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,6 +41,26 @@ public class RoutePlanService {
         this.vehicleService = vehicleService;
         this.deliveryService = deliveryService;
         this.clock = clock;
+    }
+
+    /** Apenas calcula a sugestão: nada é salvo, e o operador decide se usa a ordem ao criar o plano. */
+    @Transactional(readOnly = true)
+    public RouteSuggestion suggestOrder(List<UUID> deliveryIds) {
+        if (new HashSet<>(deliveryIds).size() != deliveryIds.size()) {
+            throw new InvalidRoutePlanException("A delivery can appear only once in a route");
+        }
+        List<Stop> stops = deliveryIds.stream().map(this::toStop).toList();
+        List<Stop> suggested = RouteOptimizer.optimize(stops);
+        return new RouteSuggestion(suggested.stream().map(Stop::deliveryId).toList(),
+                RouteOptimizer.distanceKm(stops), RouteOptimizer.distanceKm(suggested));
+    }
+
+    private Stop toStop(UUID deliveryId) {
+        Delivery delivery = deliveryService.get(deliveryId, DeliveryAccess.unrestricted());
+        return new Stop(deliveryId,
+                new Point(delivery.getPickupLatitude().doubleValue(), delivery.getPickupLongitude().doubleValue()),
+                new Point(delivery.getDeliveryLatitude().doubleValue(), delivery.getDeliveryLongitude().doubleValue()),
+                delivery.getPriority());
     }
 
     /** Roda em uma única transação: se uma entrega não puder ser planejada, nenhuma muda de status. */

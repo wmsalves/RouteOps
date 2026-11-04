@@ -3,6 +3,7 @@ package com.wmsalves.routeops.planning.infrastructure.web;
 import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
 import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
+import com.wmsalves.routeops.planning.application.RouteSuggestion;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import com.wmsalves.routeops.planning.domain.model.RoutePlanStatus;
 import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -70,6 +72,18 @@ public class RoutePlanController {
         return RoutePlanResponse.from(service.get(id, AuthenticatedDriver.userIdOf(authentication)));
     }
 
+    @PostMapping("/route-suggestions")
+    @Operation(summary = "Suggest a stop order without saving anything",
+            description = "Serves priorities from high to low and reduces straight-line distance within each one.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Order suggested"),
+            @ApiResponse(responseCode = "400", description = "Invalid request"),
+            @ApiResponse(responseCode = "404", description = "Delivery not found")
+    })
+    RouteSuggestion suggestOrder(@Valid @RequestBody RouteSuggestionRequest request) {
+        return service.suggestOrder(request.deliveryIds());
+    }
+
     @PostMapping("/{id}/start")
     @Operation(summary = "Start a route plan and move its planned deliveries to IN_TRANSIT")
     @ApiResponses({
@@ -109,6 +123,9 @@ public class RoutePlanController {
             @NotNull LocalDate plannedDate,
             @NotEmpty List<@NotNull UUID> deliveryIds
     ) {
+    }
+
+    public record RouteSuggestionRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> deliveryIds) {
     }
 
     public record RoutePlanResponse(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,

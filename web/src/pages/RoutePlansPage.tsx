@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
-import type { Delivery, Driver, Page, RoutePlan, Vehicle } from '../api/types';
+import type { Delivery, Driver, Page, RoutePlan, RouteSuggestion, Vehicle } from '../api/types';
 import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
-import { deliveryStatusLabels, formatDate, routePlanStatusLabels } from '../labels';
+import { deliveryStatusLabels, formatDate, formatKm, routePlanStatusLabels } from '../labels';
 import { isBackOffice, moveItem, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync } from '../useAsync';
 
@@ -123,9 +123,24 @@ function RoutePlanForm({ reference, onClose, onSaved }: { reference: Reference; 
   const [driverId, setDriverId] = useState('');
   const [vehicleId, setVehicleId] = useState('');
   const [plannedDate, setPlannedDate] = useState('');
-  const [stops, setStops] = useState<string[]>([]);
+  const [stops, setStopsState] = useState<string[]>([]);
+  const [suggestion, setSuggestion] = useState<RouteSuggestion | null>(null);
   const { error, busy, run } = useAction();
   const available = reference.deliveries.content.filter((delivery) => delivery.status === 'CREATED');
+
+  // Qualquer mudança manual invalida as distâncias mostradas, que valem só para a ordem sugerida.
+  function setStops(next: string[]) {
+    setStopsState(next);
+    setSuggestion(null);
+  }
+
+  function suggestOrder() {
+    void run(async () => {
+      const result = await api.suggestRouteOrder(stops);
+      setStopsState(result.deliveryIds);
+      setSuggestion(result);
+    });
+  }
 
   function toggle(id: string) {
     setStops(stops.includes(id) ? stops.filter((stop) => stop !== id) : [...stops, id]);
@@ -183,6 +198,15 @@ function RoutePlanForm({ reference, onClose, onSaved }: { reference: Reference; 
               </li>
             ))}
           </ol>
+          <div className="suggestion">
+            <button type="button" disabled={busy || stops.length < 2} onClick={suggestOrder}>Sugerir ordem</button>
+            {suggestion && (
+              <span className="muted" role="status">
+                Em linha reta: {formatKm(suggestion.originalDistanceKm)} → {formatKm(suggestion.suggestedDistanceKm)}.
+                Prioridades mais altas vêm primeiro, mesmo se o caminho ficar maior.
+              </span>
+            )}
+          </div>
         </fieldset>
       )}
 
