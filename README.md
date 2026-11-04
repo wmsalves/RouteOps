@@ -38,7 +38,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 - Spring Boot Actuator
 - Springdoc OpenAPI / Swagger UI
 - JUnit 5, Mockito (through Spring Boot Test), and Testcontainers
-- React, TypeScript, Vite, and Vitest (web console)
+- React, TypeScript, Vite, Vitest, and Leaflet with OpenStreetMap tiles (web console)
 - Docker Compose
 - GitHub Actions
 
@@ -98,6 +98,8 @@ npm run dev
 ```
 
 Open <http://localhost:5173> and log in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
+
+Route plans can be shown on a map, in the plan form and through **Ver mapa** on each plan, with numbered stops joined by straight lines rather than roads. Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider.
 
 To register a driver, an administrator creates a user with the driver role under **Usuários** and follows the link to **Motoristas**. The console offers no action to move a delivery from `CREATED` to `PLANNED` by hand, because only a route plan should do that. Validation messages come from the API, so some appear in English. The session token is kept in `sessionStorage` and is lost when the tab closes.
 
@@ -252,7 +254,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Run the full stack against PostgreSQL locally and show routes on a map.
+1. Run the full stack against PostgreSQL locally.
 2. Use road distances from a routing provider and add planning constraints: vehicle capacity, time windows, and a starting depot.
 3. Add user management, refresh tokens, and login rate limiting.
 4. Add observability, idempotency, and richer operational metrics.

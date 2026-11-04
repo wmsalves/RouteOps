@@ -30,6 +30,14 @@ export function routePlanActions(plan: RoutePlan, role: Role): RoutePlanAction[]
   return [];
 }
 
+/** Caminho desenhado no mapa: cada entrega vai da coleta ao destino antes de seguir para a próxima. */
+export function routeLine(deliveries: Delivery[]): [number, number][] {
+  return deliveries.flatMap((delivery): [number, number][] => [
+    [delivery.pickupLatitude, delivery.pickupLongitude],
+    [delivery.deliveryLatitude, delivery.deliveryLongitude],
+  ]);
+}
+
 export function moveItem<T>(items: T[], index: number, offset: -1 | 1): T[] {
   const target = index + offset;
   if (target < 0 || target >= items.length) return items;

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, Driver, Page, RoutePlan, RouteSuggestion, Vehicle } from '../api/types';
 import { useSession } from '../auth/AuthContext';
@@ -6,6 +6,23 @@ import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } f
 import { deliveryStatusLabels, formatDate, formatKm, routePlanStatusLabels } from '../labels';
 import { isBackOffice, moveItem, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync } from '../useAsync';
+
+// Carregado sob demanda para o Leaflet não pesar nas telas que não mostram mapa.
+const RouteMap = lazy(() => import('../components/RouteMap'));
+
+function MapSection({ deliveries, total }: { deliveries: Delivery[]; total: number }) {
+  return (
+    <div className="map-section">
+      <Suspense fallback={<p className="muted">Carregando mapa…</p>}>
+        <RouteMap deliveries={deliveries} />
+      </Suspense>
+      <p className="muted">
+        Linhas retas entre os pontos, não o trajeto pelas ruas.
+        {deliveries.length < total && ` ${total - deliveries.length} parada(s) fora das 100 entregas mais recentes não aparecem.`}
+      </p>
+    </div>
+  );
+}
 
 const actionLabels: Record<RoutePlanAction, string> = {
   start: 'Iniciar',
@@ -84,6 +101,11 @@ function PlanCard({ plan, reference, actions, busy, onAction }: {
 }) {
   const driver = reference?.drivers.find((candidate) => candidate.id === plan.driverId);
   const vehicle = reference?.vehicles.find((candidate) => candidate.id === plan.vehicleId);
+  const [showMap, setShowMap] = useState(false);
+  const planDeliveries = useMemo(
+    () => plan.deliveryIds.flatMap((id) => reference?.deliveries.content.find((delivery) => delivery.id === id) ?? []),
+    [plan.deliveryIds, reference],
+  );
 
   return (
     <article className="panel plan">
@@ -105,16 +127,19 @@ function PlanCard({ plan, reference, actions, busy, onAction }: {
           );
         })}
       </ol>
-      {actions.length > 0 && (
-        <div className="actions">
-          {actions.map((action) => (
-            <button key={action} type="button" disabled={busy} className={action === 'cancel' ? 'danger' : 'primary'}
-                    onClick={() => onAction(action)}>
-              {actionLabels[action]}
-            </button>
-          ))}
-        </div>
-      )}
+      {showMap && <MapSection deliveries={planDeliveries} total={plan.deliveryIds.length} />}
+      <div className="actions">
+        {actions.map((action) => (
+          <button key={action} type="button" disabled={busy} className={action === 'cancel' ? 'danger' : 'primary'}
+                  onClick={() => onAction(action)}>
+            {actionLabels[action]}
+          </button>
+        ))}
+        <button type="button" disabled={planDeliveries.length === 0} aria-expanded={showMap}
+                onClick={() => setShowMap(!showMap)}>
+          {showMap ? 'Ocultar mapa' : 'Ver mapa'}
+        </button>
+      </div>
     </article>
   );
 }
@@ -153,6 +178,11 @@ function RoutePlanForm({ reference, onClose, onSaved }: { reference: Reference; 
   }
 
   const descriptionOf = (id: string) => available.find((delivery) => delivery.id === id)?.description ?? id;
+  // Memorizado para o mapa só redesenhar e reenquadrar quando as paradas mudarem de verdade.
+  const orderedStops = useMemo(
+    () => stops.flatMap((id) => reference.deliveries.content.find((delivery) => delivery.id === id) ?? []),
+    [stops, reference],
+  );
 
   return (
     <form className="panel form-grid" onSubmit={(event) => void submit(event)}>
@@ -207,6 +237,7 @@ function RoutePlanForm({ reference, onClose, onSaved }: { reference: Reference; 
               </span>
             )}
           </div>
+          <MapSection deliveries={orderedStops} total={stops.length} />
         </fieldset>
       )}
 

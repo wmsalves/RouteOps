@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { RoutePlan } from './api/types';
-import { moveItem, nextDeliveryStatus, routePlanActions } from './rules';
+import type { Delivery, RoutePlan } from './api/types';
+import { moveItem, nextDeliveryStatus, routeLine, routePlanActions } from './rules';
 
 const plan = (status: RoutePlan['status']) => ({ status }) as RoutePlan;
 
@@ -27,6 +27,17 @@ describe('routePlanActions', () => {
     expect(routePlanActions(plan('IN_PROGRESS'), 'DRIVER')).toEqual(['complete']);
     expect(routePlanActions(plan('COMPLETED'), 'ADMIN')).toEqual([]);
     expect(routePlanActions(plan('CANCELLED'), 'ADMIN')).toEqual([]);
+  });
+});
+
+describe('routeLine', () => {
+  it('liga coleta e destino de cada entrega na ordem das paradas', () => {
+    const delivery = (pickup: number, dropoff: number) => ({
+      pickupLatitude: pickup, pickupLongitude: pickup, deliveryLatitude: dropoff, deliveryLongitude: dropoff,
+    }) as Delivery;
+
+    expect(routeLine([delivery(1, 2), delivery(3, 4)])).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
+    expect(routeLine([])).toEqual([]);
   });
 });
 

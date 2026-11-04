@@ -109,6 +109,22 @@ tr:last-child td { border-bottom: none; }
 .plan p { margin: 0; }
 .stops { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
 
+.map-section { display: grid; gap: 0.35rem; margin-top: 0.75rem; }
+.map-section p { margin: 0; font-size: 0.85rem; }
+/* isolate mantém os painéis do Leaflet, de z-index alto, abaixo do restante da página. */
+.route-map { height: 280px; border: 1px solid var(--border); border-radius: 6px; isolation: isolate; }
+.map-stop {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+
 .suggestion { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
 
 .login { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
