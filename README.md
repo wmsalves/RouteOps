@@ -25,7 +25,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 
 ## Technology stack
 
-- Java 21
+- Java 25
 - Spring Boot 3.5
 - Maven and Maven Wrapper
 - PostgreSQL 17
@@ -39,7 +39,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 
 ## Requirements
 
-- Java 21 or newer (the project compiles with a Java 21 release target)
+- Java 25 or newer (the project compiles with a Java 25 release target)
 - Docker with Docker Compose
 - No local Maven installation is required
 
@@ -83,13 +83,13 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 
 All dates are represented in UTC using ISO 8601.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/v1/deliveries` | Create a delivery |
-| `GET` | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100) |
-| `GET` | `/api/v1/deliveries/{id}` | Retrieve a delivery |
-| `PATCH` | `/api/v1/deliveries/{id}/status` | Advance to a valid status |
-| `POST` | `/api/v1/deliveries/{id}/cancel` | Cancel a non-terminal delivery |
+| Method  | Path                                | Purpose                                  |
+| ------- | ----------------------------------- | ---------------------------------------- |
+| `POST`  | `/api/v1/deliveries`                | Create a delivery                        |
+| `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100) |
+| `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                      |
+| `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                |
+| `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery           |
 
 Example creation request:
 
@@ -97,7 +97,7 @@ Example creation request:
 {
   "description": "Medical supplies",
   "pickupAddress": "1 Pickup Street, Sao Paulo",
-  "pickupLatitude": -23.550520,
+  "pickupLatitude": -23.55052,
   "pickupLongitude": -46.633308,
   "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
   "deliveryLatitude": -22.906847,
