@@ -21,6 +21,7 @@ final class DeliveryPersistenceMapper {
         entity.status = delivery.getStatus();
         entity.createdAt = delivery.getCreatedAt();
         entity.updatedAt = delivery.getUpdatedAt();
+        entity.version = delivery.getVersion();
         return entity;
     }
 
@@ -28,6 +29,6 @@ final class DeliveryPersistenceMapper {
         return Delivery.reconstitute(entity.id, entity.description, entity.pickupAddress,
                 entity.pickupLatitude, entity.pickupLongitude, entity.deliveryAddress,
                 entity.deliveryLatitude, entity.deliveryLongitude, entity.priority, entity.status,
-                entity.createdAt, entity.updatedAt);
+                entity.createdAt, entity.updatedAt, entity.version);
     }
 }

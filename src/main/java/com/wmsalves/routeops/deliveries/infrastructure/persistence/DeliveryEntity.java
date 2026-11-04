@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -54,6 +55,10 @@ class DeliveryEntity {
 
     @Column(name = "updated_at", nullable = false)
     Instant updatedAt;
+
+    @Version
+    @Column(nullable = false)
+    Long version;
 
     protected DeliveryEntity() {
     }

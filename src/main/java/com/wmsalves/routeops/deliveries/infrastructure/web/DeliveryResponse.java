@@ -20,12 +20,14 @@ public record DeliveryResponse(
         DeliveryPriority priority,
         DeliveryStatus status,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Long version
 ) {
     static DeliveryResponse from(Delivery delivery) {
         return new DeliveryResponse(delivery.getId(), delivery.getDescription(), delivery.getPickupAddress(),
                 delivery.getPickupLatitude(), delivery.getPickupLongitude(), delivery.getDeliveryAddress(),
                 delivery.getDeliveryLatitude(), delivery.getDeliveryLongitude(), delivery.getPriority(),
-                delivery.getStatus(), delivery.getCreatedAt(), delivery.getUpdatedAt());
+                delivery.getStatus(), delivery.getCreatedAt(), delivery.getUpdatedAt(),
+                delivery.getVersion());
     }
 }

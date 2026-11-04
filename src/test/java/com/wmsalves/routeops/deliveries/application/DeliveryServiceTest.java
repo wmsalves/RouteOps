@@ -1,0 +1,129 @@
+package com.wmsalves.routeops.deliveries.application;
+
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
+import com.wmsalves.routeops.deliveries.domain.model.Delivery;
+import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
+import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class DeliveryServiceTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-10T10:00:00Z"), ZoneOffset.UTC);
+    private static final UUID ID = UUID.randomUUID();
+
+    private FakeDeliveryRepository repository;
+    private DeliveryService service;
+
+    @BeforeEach
+    void setUp() {
+        repository = new FakeDeliveryRepository();
+        service = new DeliveryService(repository, CLOCK);
+    }
+
+    @Test
+    void shouldUpdateWhenVersionMatches() {
+        repository.store(deliveryAt(DeliveryStatus.CREATED, 3L));
+
+        Delivery updated = service.update(ID, updateCommand(3L));
+
+        assertThat(updated.getDescription()).isEqualTo("Updated supplies");
+        assertThat(updated.getPriority()).isEqualTo(DeliveryPriority.LOW);
+        assertThat(repository.saveCount).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectUpdateWithStaleVersionWithoutSaving() {
+        repository.store(deliveryAt(DeliveryStatus.CREATED, 3L));
+
+        assertThatThrownBy(() -> service.update(ID, updateCommand(2L)))
+                .isInstanceOf(DeliveryVersionConflictException.class)
+                .hasMessage("Delivery %s is at version 3, but the request expected version 2".formatted(ID));
+        assertThat(repository.saveCount).isZero();
+    }
+
+    @Test
+    void shouldRejectUpdateOfDeliveryInTransitWithoutSaving() {
+        repository.store(deliveryAt(DeliveryStatus.IN_TRANSIT, 3L));
+
+        assertThatThrownBy(() -> service.update(ID, updateCommand(3L)))
+                .isInstanceOf(DeliveryNotEditableException.class);
+        assertThat(repository.saveCount).isZero();
+    }
+
+    @Test
+    void shouldFailUpdateOfUnknownDelivery() {
+        assertThatThrownBy(() -> service.update(ID, updateCommand(0L)))
+                .isInstanceOf(DeliveryNotFoundException.class);
+    }
+
+    @Test
+    void shouldPassFilterToRepository() {
+        DeliveryFilter filter = new DeliveryFilter(DeliveryStatus.PLANNED, DeliveryPriority.HIGH);
+
+        service.list(filter, PageRequest.of(0, 10));
+
+        assertThat(repository.lastFilter).isEqualTo(filter);
+    }
+
+    private static Delivery deliveryAt(DeliveryStatus status, long version) {
+        Instant now = CLOCK.instant();
+        return Delivery.reconstitute(ID, "Medical supplies", "1 Pickup Street", new BigDecimal("-23.550520"),
+                new BigDecimal("-46.633308"), "2 Delivery Avenue", new BigDecimal("-22.906847"),
+                new BigDecimal("-43.172897"), DeliveryPriority.HIGH, status, now, now, version);
+    }
+
+    private static UpdateDeliveryCommand updateCommand(long expectedVersion) {
+        return new UpdateDeliveryCommand("Updated supplies", "3 New Pickup Street", new BigDecimal("-23.000000"),
+                new BigDecimal("-46.000000"), "4 New Delivery Avenue", new BigDecimal("-22.000000"),
+                new BigDecimal("-43.000000"), DeliveryPriority.LOW, expectedVersion);
+    }
+
+    private static final class FakeDeliveryRepository implements DeliveryRepository {
+
+        private final Map<UUID, Delivery> deliveries = new HashMap<>();
+        private int saveCount;
+        private DeliveryFilter lastFilter;
+
+        void store(Delivery delivery) {
+            deliveries.put(delivery.getId(), delivery);
+        }
+
+        @Override
+        public Delivery save(Delivery delivery) {
+            saveCount++;
+            store(delivery);
+            return delivery;
+        }
+
+        @Override
+        public Optional<Delivery> findById(UUID id) {
+            return Optional.ofNullable(deliveries.get(id));
+        }
+
+        @Override
+        public Page<Delivery> findAll(DeliveryFilter filter, Pageable pageable) {
+            lastFilter = filter;
+            return new PageImpl<>(List.copyOf(deliveries.values()), pageable, deliveries.size());
+        }
+    }
+}

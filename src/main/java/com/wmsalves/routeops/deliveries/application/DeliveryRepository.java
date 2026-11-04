@@ -13,5 +13,5 @@ public interface DeliveryRepository {
 
     Optional<Delivery> findById(UUID id);
 
-    Page<Delivery> findAll(Pageable pageable);
+    Page<Delivery> findAll(DeliveryFilter filter, Pageable pageable);
 }

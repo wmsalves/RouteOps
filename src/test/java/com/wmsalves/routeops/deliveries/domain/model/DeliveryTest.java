@@ -1,5 +1,6 @@
 package com.wmsalves.routeops.deliveries.domain.model;
 
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
 import org.junit.jupiter.api.Test;
 
@@ -64,6 +65,47 @@ class DeliveryTest {
                 .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
         assertThatThrownBy(() -> delivery.cancel(LATER_CLOCK))
                 .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
+    }
+
+    @Test
+    void shouldUpdateDetailsBeforeTransit() {
+        Delivery delivery = newDelivery();
+        delivery.changeStatus(DeliveryStatus.PLANNED, INITIAL_CLOCK);
+
+        updateDetails(delivery);
+
+        assertThat(delivery.getDescription()).isEqualTo("Updated supplies");
+        assertThat(delivery.getPickupAddress()).isEqualTo("3 New Pickup Street");
+        assertThat(delivery.getDeliveryAddress()).isEqualTo("4 New Delivery Avenue");
+        assertThat(delivery.getPriority()).isEqualTo(DeliveryPriority.LOW);
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PLANNED);
+        assertThat(delivery.getUpdatedAt()).isEqualTo(LATER_CLOCK.instant());
+    }
+
+    @Test
+    void shouldRejectDetailUpdatesOnceInTransit() {
+        Delivery delivery = newDelivery();
+        delivery.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
+        delivery.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
+
+        assertThatThrownBy(() -> updateDetails(delivery))
+                .isInstanceOf(DeliveryNotEditableException.class)
+                .hasMessage("Delivery details cannot be changed while its status is IN_TRANSIT");
+        assertThat(delivery.getDescription()).isEqualTo("Medical supplies");
+    }
+
+    @Test
+    void shouldRejectDetailUpdatesAfterCancellation() {
+        Delivery delivery = newDelivery();
+        delivery.cancel(LATER_CLOCK);
+
+        assertThatThrownBy(() -> updateDetails(delivery)).isInstanceOf(DeliveryNotEditableException.class);
+    }
+
+    private void updateDetails(Delivery delivery) {
+        delivery.updateDetails("Updated supplies", "3 New Pickup Street", new BigDecimal("-23.000000"),
+                new BigDecimal("-46.000000"), "4 New Delivery Avenue", new BigDecimal("-22.000000"),
+                new BigDecimal("-43.000000"), DeliveryPriority.LOW, LATER_CLOCK);
     }
 
     private Delivery newDelivery() {

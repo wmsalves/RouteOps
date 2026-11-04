@@ -4,7 +4,7 @@ RouteOps is a portfolio-grade API for delivery management and, in future iterati
 
 ## Scope
 
-The current version can create deliveries, list them with pagination, retrieve one by ID, advance its status, and cancel it. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
+The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. It does not yet calculate routes, communicate through Kafka, cache with Redis, provide a frontend, or deploy cloud infrastructure.
 
 ## Architecture
 
@@ -83,13 +83,16 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 
 All dates are represented in UTC using ISO 8601.
 
-| Method  | Path                                | Purpose                                  |
-| ------- | ----------------------------------- | ---------------------------------------- |
-| `POST`  | `/api/v1/deliveries`                | Create a delivery                        |
-| `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100) |
-| `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                      |
-| `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                |
-| `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery           |
+| Method  | Path                                | Purpose                                                  |
+| ------- | ----------------------------------- | -------------------------------------------------------- |
+| `POST`  | `/api/v1/deliveries`                | Create a delivery                                        |
+| `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 |
+| `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      |
+| `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` or `PLANNED` delivery |
+| `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                                |
+| `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           |
+
+The list endpoint also accepts optional `status` and `priority` filters, for example `?status=PLANNED&priority=HIGH`.
 
 Example creation request:
 
@@ -122,7 +125,15 @@ CREATED → PLANNED → IN_TRANSIT → DELIVERED
          CANCELLED   CANCELLED
 ```
 
-Cancellation is also valid directly from `CREATED`. `DELIVERED` and `CANCELLED` are terminal. Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Details, with field-level validation errors under the `errors` property.
+Cancellation is also valid directly from `CREATED`. `DELIVERED` and `CANCELLED` are terminal.
+
+### Concurrency
+
+Every delivery response includes a `version`, which increases with each change. `PUT` requires the `version` the client last read, in the same body as the fields being replaced, and answers `409 Conflict` if the delivery has changed since then. Status changes and cancellation do not take a version because the lifecycle rules already guard them; if two of them race, the losing request also receives `409 Conflict`.
+
+### Errors
+
+Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Details, with field-level validation errors under the `errors` property.
 
 ## Technical decisions
 
@@ -133,11 +144,13 @@ Cancellation is also valid directly from `CREATED`. `DELIVERED` and `CANCELLED` 
 - Database constraints duplicate critical enum and coordinate invariants as a final integrity boundary.
 - Results are ordered by `createdAt` descending. Page numbers below zero become zero; page sizes are clamped to `1..100`.
 - Cancellation has an explicit action endpoint because it is a domain command, not resource deletion.
+- Delivery details are editable only before transit starts; afterwards an address change would contradict what is already happening on the road.
+- Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
 - Local Compose defaults are development-only values, not production secrets; every value can be overridden through environment variables.
 
 ## Roadmap
 
-1. Add delivery update/search capabilities, optimistic locking, and authentication/authorization.
+1. Add authentication/authorization.
 2. Introduce drivers, vehicles, and route plans inside the modular monolith.
 3. Implement real route optimization using a routing provider and auditable planning constraints.
 4. Add observability, idempotency, and richer operational metrics.

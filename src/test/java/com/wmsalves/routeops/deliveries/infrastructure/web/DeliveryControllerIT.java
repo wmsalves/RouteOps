@@ -1,10 +1,13 @@
 package com.wmsalves.routeops.deliveries.infrastructure.web;
 
+import com.wmsalves.routeops.deliveries.application.DeliveryRepository;
+import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -14,11 +17,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Clock;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,6 +49,12 @@ class DeliveryControllerIT {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    DeliveryRepository deliveryRepository;
+
+    @Autowired
+    Clock clock;
 
     @BeforeEach
     void cleanDatabase() {
@@ -111,6 +123,109 @@ class DeliveryControllerIT {
     }
 
     @Test
+    void shouldStartAtVersionZeroAndIncrementOnEveryChange() throws Exception {
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+
+        mockMvc.perform(get("/api/v1/deliveries/{id}", id))
+                .andExpect(jsonPath("$.version").value(0));
+
+        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PLANNED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+
+        mockMvc.perform(get("/api/v1/deliveries/{id}", id))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void shouldUpdateDetailsAndRejectStaleVersion() throws Exception {
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+
+        mockMvc.perform(put("/api/v1/deliveries/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(0)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Updated supplies"))
+                .andExpect(jsonPath("$.priority").value("LOW"))
+                .andExpect(jsonPath("$.status").value("CREATED"))
+                .andExpect(jsonPath("$.version").value(1));
+
+        mockMvc.perform(put("/api/v1/deliveries/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(0)))
+                .andExpect(status().isConflict())
+                .andExpect(header().string("Content-Type", "application/problem+json"))
+                .andExpect(jsonPath("$.title").value("Delivery version conflict"));
+    }
+
+    @Test
+    void shouldRejectUpdateOnceInTransit() throws Exception {
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+        advance(id, "PLANNED");
+        advance(id, "IN_TRANSIT");
+
+        mockMvc.perform(put("/api/v1/deliveries/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(2)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Delivery not editable"));
+    }
+
+    @Test
+    void shouldRequireVersionOnUpdate() throws Exception {
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+
+        mockMvc.perform(put("/api/v1/deliveries/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(0).replace("\"version\": 0", "\"version\": null")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.version").exists());
+    }
+
+    @Test
+    void shouldFailWhenSavingAStaleCopy() throws Exception {
+        UUID id = UUID.fromString(JsonTestHelper.stringValue(createDelivery(), "id"));
+        Delivery first = deliveryRepository.findById(id).orElseThrow();
+        Delivery stale = deliveryRepository.findById(id).orElseThrow();
+
+        first.cancel(clock);
+        deliveryRepository.save(first);
+        stale.cancel(clock);
+
+        assertThatThrownBy(() -> deliveryRepository.save(stale))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void shouldFilterListByStatusAndPriority() throws Exception {
+        String planned = JsonTestHelper.stringValue(createDelivery(), "id");
+        advance(planned, "PLANNED");
+        createDelivery();
+
+        mockMvc.perform(get("/api/v1/deliveries").param("status", "PLANNED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(planned));
+
+        mockMvc.perform(get("/api/v1/deliveries").param("status", "PLANNED").param("priority", "LOW"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/deliveries").param("priority", "HIGH"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void shouldRejectUnknownFilterValue() throws Exception {
+        mockMvc.perform(get("/api/v1/deliveries").param("status", "LOST"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid parameter"));
+    }
+
+    @Test
     void shouldExposeHealthAndOpenApi() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
@@ -120,6 +235,29 @@ class DeliveryControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("RouteOps API"))
                 .andExpect(jsonPath("$.paths['/api/v1/deliveries']").exists());
+    }
+
+    private void advance(String id, String targetStatus) throws Exception {
+        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"%s\"}".formatted(targetStatus)))
+                .andExpect(status().isOk());
+    }
+
+    private String updateBody(long version) {
+        return """
+                {
+                  "description": "Updated supplies",
+                  "pickupAddress": "3 New Pickup Street, Sao Paulo",
+                  "pickupLatitude": -23.000000,
+                  "pickupLongitude": -46.000000,
+                  "deliveryAddress": "4 New Delivery Avenue, Rio de Janeiro",
+                  "deliveryLatitude": -22.000000,
+                  "deliveryLongitude": -43.000000,
+                  "priority": "LOW",
+                  "version": %d
+                }
+                """.formatted(version);
     }
 
     private String createDelivery() throws Exception {

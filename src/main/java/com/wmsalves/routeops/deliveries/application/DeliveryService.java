@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.deliveries.application;
 
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import org.springframework.data.domain.Page;
@@ -31,13 +32,25 @@ public class DeliveryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Delivery> list(Pageable pageable) {
-        return repository.findAll(pageable);
+    public Page<Delivery> list(DeliveryFilter filter, Pageable pageable) {
+        return repository.findAll(filter, pageable);
     }
 
     @Transactional(readOnly = true)
     public Delivery get(UUID id) {
         return findOrThrow(id);
+    }
+
+    @Transactional
+    public Delivery update(UUID id, UpdateDeliveryCommand command) {
+        Delivery delivery = findOrThrow(id);
+        if (delivery.getVersion() != command.expectedVersion()) {
+            throw new DeliveryVersionConflictException(id, command.expectedVersion(), delivery.getVersion());
+        }
+        delivery.updateDetails(command.description(), command.pickupAddress(), command.pickupLatitude(),
+                command.pickupLongitude(), command.deliveryAddress(), command.deliveryLatitude(),
+                command.deliveryLongitude(), command.priority(), clock);
+        return repository.save(delivery);
     }
 
     @Transactional

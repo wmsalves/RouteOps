@@ -1,8 +1,13 @@
 package com.wmsalves.routeops.shared.infrastructure.web;
 
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +22,12 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Tem a maior precedência para vencer o ProblemDetailsExceptionHandler registrado por
+ * spring.mvc.problemdetails.enabled, que, do contrário, trataria as exceções do MVC abaixo e
+ * omitiria os erros por campo. Ele continua cobrindo as exceções do MVC não listadas aqui.
+ */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -30,6 +41,25 @@ public class GlobalExceptionHandler {
     ResponseEntity<ProblemDetail> handleInvalidTransition(InvalidDeliveryStatusTransitionException exception,
                                                            HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "Invalid delivery status transition", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DeliveryNotEditableException.class)
+    ResponseEntity<ProblemDetail> handleNotEditable(DeliveryNotEditableException exception,
+                                                     HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Delivery not editable", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DeliveryVersionConflictException.class)
+    ResponseEntity<ProblemDetail> handleVersionConflict(DeliveryVersionConflictException exception,
+                                                         HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Delivery version conflict", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ResponseEntity<ProblemDetail> handleConcurrentModification(OptimisticLockingFailureException exception,
+                                                                HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Delivery version conflict",
+                "The delivery was modified by another request; reload it and try again", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
