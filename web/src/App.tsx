@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth, useSession } from './auth/AuthContext';
 import { Layout } from './components/Layout';
+import { AccountPage } from './pages/AccountPage';
 import { DeliveriesPage } from './pages/DeliveriesPage';
 import { DriversPage, VehiclesPage } from './pages/FleetPages';
 import { LoginPage } from './pages/LoginPage';
@@ -31,6 +32,7 @@ function AppRoutes() {
         <Route path="/motoristas" element={<BackOfficeOnly><DriversPage /></BackOfficeOnly>} />
         <Route path="/veiculos" element={<BackOfficeOnly><VehiclesPage /></BackOfficeOnly>} />
         <Route path="/usuarios" element={<AdminOnly><UsersPage /></AdminOnly>} />
+        <Route path="/conta" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/entregas" replace />} />
       </Route>
     </Routes>

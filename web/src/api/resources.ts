@@ -51,4 +51,13 @@ export const api = {
 
   createUser: (body: { email: string; password: string; role: Role }) =>
     request<User>('/api/v1/users', { method: 'POST', body }),
+  listUsers: (params: { page?: number; size?: number; role?: Role }) =>
+    request<Page<User>>(`/api/v1/users${queryString(params)}`),
+  driverUsers: () => request<Page<User>>(`/api/v1/users${queryString({ role: 'DRIVER', size: MAX_PAGE_SIZE })}`),
+  setUserActive: (id: string, active: boolean) =>
+    request<User>(`/api/v1/users/${id}/${active ? 'activate' : 'deactivate'}`, { method: 'POST' }),
+  resetUserPassword: (id: string, password: string) =>
+    request<User>(`/api/v1/users/${id}/password`, { method: 'PUT', body: { password } }),
+  changeOwnPassword: (currentPassword: string, newPassword: string) =>
+    request<User>('/api/v1/users/me/password', { method: 'PUT', body: { currentPassword, newPassword } }),
 };

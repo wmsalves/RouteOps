@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.identity.application;
 
 import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
+import com.wmsalves.routeops.identity.domain.exception.TooManyLoginAttemptsException;
 import com.wmsalves.routeops.identity.domain.model.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,24 +16,35 @@ public class AuthenticationService {
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
+    private final LoginAttemptLimiter limiter;
     private final String unknownUserHash;
 
-    public AuthenticationService(UserRepository repository, PasswordEncoder passwordEncoder, TokenIssuer tokenIssuer) {
+    public AuthenticationService(UserRepository repository, PasswordEncoder passwordEncoder, TokenIssuer tokenIssuer,
+                                 LoginAttemptLimiter limiter) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
+        this.limiter = limiter;
         this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     @Transactional(readOnly = true)
-    public IssuedToken login(String email, String password) {
-        Optional<User> user = repository.findByEmail(User.normalizeEmail(email));
+    public IssuedToken login(String email, String password, String clientAddress) {
+        String normalizedEmail = User.normalizeEmail(email);
+        limiter.blockedFor(normalizedEmail, clientAddress).ifPresent(retryAfter -> {
+            throw new TooManyLoginAttemptsException(retryAfter);
+        });
+
+        Optional<User> user = repository.findByEmail(normalizedEmail);
         // Compara a senha mesmo sem usuário, para o tempo de resposta não revelar quais e-mails existem.
         String hash = user.map(User::getPasswordHash).orElse(unknownUserHash);
         boolean passwordMatches = passwordEncoder.matches(password, hash);
-        if (user.isEmpty() || !passwordMatches) {
+        // Usuário desativado recebe o mesmo erro, para a resposta não revelar a situação da conta.
+        if (user.isEmpty() || !passwordMatches || !user.get().isActive()) {
+            limiter.recordFailure(normalizedEmail, clientAddress);
             throw new InvalidCredentialsException();
         }
+        limiter.recordSuccess(normalizedEmail, clientAddress);
         return tokenIssuer.issue(user.get());
     }
 }

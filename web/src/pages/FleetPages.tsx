@@ -1,18 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/resources';
+import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, Field, PageHeader, Pagination, useAction } from '../components/common';
 import { useAsync } from '../useAsync';
 
 const PAGE_SIZE = 20;
 
 export function DriversPage() {
+  const { role } = useSession();
   const [searchParams] = useSearchParams();
   const [page, setPage] = useState(0);
   const [userId, setUserId] = useState(searchParams.get('userId') ?? '');
   const [name, setName] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const drivers = useAsync(() => api.listDrivers(page, PAGE_SIZE), [page]);
+  // Só administradores podem listar usuários: operadores informam o id, que recebem de um administrador.
+  const driverUsers = useAsync(async () => (role === 'ADMIN' ? api.driverUsers() : null), [role]);
   const { error, busy, run } = useAction();
 
   async function submit(event: FormEvent) {
@@ -30,9 +34,20 @@ export function DriversPage() {
       <PageHeader title="Motoristas" />
       <form className="panel form-grid" onSubmit={(event) => void submit(event)}>
         <h2>Novo motorista</h2>
-        <Field label="ID do usuário (perfil Motorista)">
-          <input required value={userId} onChange={(event) => setUserId(event.target.value)} />
-        </Field>
+        {driverUsers.data ? (
+          <Field label="Usuário (perfil Motorista)">
+            <select required value={userId} onChange={(event) => setUserId(event.target.value)}>
+              <option value="">Selecione</option>
+              {driverUsers.data.content.filter((user) => user.active).map((user) => (
+                <option key={user.id} value={user.id}>{user.email}</option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label="ID do usuário (perfil Motorista)">
+            <input required value={userId} onChange={(event) => setUserId(event.target.value)} />
+          </Field>
+        )}
         <Field label="Nome">
           <input required value={name} onChange={(event) => setName(event.target.value)} />
         </Field>

@@ -1,9 +1,15 @@
 package com.wmsalves.routeops.identity.application;
 
+import com.wmsalves.routeops.identity.domain.exception.CannotDeactivateSelfException;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
+import com.wmsalves.routeops.identity.domain.exception.UserNotFoundException;
+import com.wmsalves.routeops.identity.domain.exception.WrongCurrentPasswordException;
 import com.wmsalves.routeops.identity.domain.model.PasswordPolicy;
+import com.wmsalves.routeops.identity.domain.model.Role;
 import com.wmsalves.routeops.identity.domain.model.User;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,9 +33,7 @@ public class UserService {
 
     @Transactional
     public User create(CreateUserCommand command) {
-        if (!PasswordPolicy.isSatisfiedBy(command.password())) {
-            throw new InvalidPasswordException();
-        }
+        requireValidPassword(command.password());
         String email = User.normalizeEmail(command.email());
         if (repository.existsByEmail(email)) {
             throw new EmailAlreadyInUseException(email);
@@ -40,6 +44,51 @@ public class UserService {
     @Transactional(readOnly = true)
     public Optional<User> find(UUID id) {
         return repository.findById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<User> list(Role role, Pageable pageable) {
+        return repository.findAll(role, pageable);
+    }
+
+    /** Impedir a autodesativação garante que sempre reste ao menos o administrador que fez a alteração. */
+    @Transactional
+    public User setActive(UUID id, boolean active, UUID actorId) {
+        if (!active && id.equals(actorId)) {
+            throw new CannotDeactivateSelfException();
+        }
+        User user = get(id);
+        user.setActive(active);
+        return repository.save(user);
+    }
+
+    @Transactional
+    public User resetPassword(UUID id, String newPassword) {
+        requireValidPassword(newPassword);
+        User user = get(id);
+        user.changePasswordHash(passwordEncoder.encode(newPassword));
+        return repository.save(user);
+    }
+
+    @Transactional
+    public User changeOwnPassword(UUID id, String currentPassword, String newPassword) {
+        User user = get(id);
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new WrongCurrentPasswordException();
+        }
+        requireValidPassword(newPassword);
+        user.changePasswordHash(passwordEncoder.encode(newPassword));
+        return repository.save(user);
+    }
+
+    private User get(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+    }
+
+    private static void requireValidPassword(String password) {
+        if (!PasswordPolicy.isSatisfiedBy(password)) {
+            throw new InvalidPasswordException();
+        }
     }
 
     @Transactional(readOnly = true)

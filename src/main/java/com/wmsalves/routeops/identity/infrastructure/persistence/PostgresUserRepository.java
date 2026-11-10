@@ -2,8 +2,11 @@ package com.wmsalves.routeops.identity.infrastructure.persistence;
 
 import com.wmsalves.routeops.identity.application.UserRepository;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
+import com.wmsalves.routeops.identity.domain.model.Role;
 import com.wmsalves.routeops.identity.domain.model.User;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -41,6 +44,12 @@ class PostgresUserRepository implements UserRepository {
     @Override
     public boolean existsByEmail(String normalizedEmail) {
         return repository.existsByEmail(normalizedEmail);
+    }
+
+    @Override
+    public Page<User> findAll(Role role, Pageable pageable) {
+        Page<UserEntity> page = role == null ? repository.findAll(pageable) : repository.findByRole(role, pageable);
+        return page.map(UserPersistenceMapper::toDomain);
     }
 
     @Override

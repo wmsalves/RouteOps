@@ -115,7 +115,7 @@ Open <http://localhost:5173> and log in with the administrator of the mode you a
 
 Route plans can be shown on a map, in the plan form and through **Ver mapa** on each plan, with numbered stops joined by straight lines rather than roads. Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider.
 
-To register a driver, an administrator creates a user with the driver role under **Usuários** and follows the link to **Motoristas**. The console offers no action to move a delivery from `CREATED` to `PLANNED` by hand, because only a route plan should do that. Validation messages come from the API, so some appear in English. The session token is kept in `sessionStorage` and is lost when the tab closes.
+To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The console offers no action to move a delivery from `CREATED` to `PLANNED` by hand, because only a route plan should do that. Validation messages come from the API, so some appear in English. The session token is kept in `sessionStorage` and is lost when the tab closes.
 
 ## Authentication
 
@@ -139,6 +139,10 @@ Tokens last one hour by default (`JWT_ACCESS_TOKEN_TTL`). There are no refresh t
 
 The first administrator is created at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and only while there are no users; administrators create everyone else. Passwords need at least 12 characters and at most 72 bytes.
 
+After five failed logins for the same email and address, or fifty from the same address, login answers `429 Too Many Requests` with a `Retry-After` header until the 15-minute window ends. A locked account is only locked for that address, so an attacker cannot lock someone else out from elsewhere. Counters live in memory, so they reset on restart and each instance counts on its own. Behind a proxy, enable forwarded headers (`server.forward-headers-strategy`), or every client shares one address.
+
+Deactivating a user or changing a password blocks new logins but does not revoke tokens already issued, which last until they expire. Administrators cannot deactivate themselves, so at least one active administrator always remains.
+
 Requests without a valid token receive `401`, and requests whose role is not allowed receive `403`. Health, info, Swagger UI, and OpenAPI endpoints are public.
 
 ## API endpoints
@@ -149,6 +153,10 @@ All dates are represented in UTC using ISO 8601.
 | ------- | ----------------------------------- | -------------------------------------------------------- | ----------------------------- |
 | `POST`  | `/api/v1/auth/login`                | Obtain an access token                                   | Public                        |
 | `POST`  | `/api/v1/users`                     | Create a user                                            | `ADMIN`                       |
+| `GET`   | `/api/v1/users?role=DRIVER`         | List users, optionally by role                           | `ADMIN`                       |
+| `POST`  | `/api/v1/users/{id}/deactivate`     | Block a user from logging in (`/activate` reverses it)   | `ADMIN`                       |
+| `PUT`   | `/api/v1/users/{id}/password`       | Replace a user's password                                | `ADMIN`                       |
+| `PUT`   | `/api/v1/users/me/password`         | Change your own password                                 | Any authenticated user        |
 | `POST`  | `/api/v1/drivers`                   | Register a driver for a user with the `DRIVER` role      | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/drivers`, `/{id}`          | List drivers or retrieve one                             | `ADMIN`, `OPERATOR`           |
 | `POST`  | `/api/v1/vehicles`                  | Register a vehicle                                       | `ADMIN`, `OPERATOR`           |
@@ -269,7 +277,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 ## Roadmap
 
 1. Use road distances from a routing provider and add planning constraints: vehicle capacity, time windows, and a starting depot.
-2. Add user management, refresh tokens, and login rate limiting.
+2. Add refresh tokens and token revocation.
 3. Add observability, idempotency, and richer operational metrics.
 4. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.
 5. Add cloud infrastructure and deployment environments after the API boundaries stabilize.

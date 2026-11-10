@@ -13,11 +13,13 @@ final class UserPersistenceMapper {
         entity.email = user.getEmail();
         entity.passwordHash = user.getPasswordHash();
         entity.role = user.getRole();
+        entity.active = user.isActive();
         entity.createdAt = user.getCreatedAt();
         return entity;
     }
 
     static User toDomain(UserEntity entity) {
-        return User.reconstitute(entity.id, entity.email, entity.passwordHash, entity.role, entity.createdAt);
+        return User.reconstitute(entity.id, entity.email, entity.passwordHash, entity.role, entity.active,
+                entity.createdAt);
     }
 }

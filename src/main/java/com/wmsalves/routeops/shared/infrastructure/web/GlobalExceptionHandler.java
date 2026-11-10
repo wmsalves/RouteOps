@@ -9,9 +9,13 @@ import com.wmsalves.routeops.fleet.domain.exception.DriverNotFoundException;
 import com.wmsalves.routeops.fleet.domain.exception.InvalidDriverUserException;
 import com.wmsalves.routeops.fleet.domain.exception.VehicleAlreadyRegisteredException;
 import com.wmsalves.routeops.fleet.domain.exception.VehicleNotFoundException;
+import com.wmsalves.routeops.identity.domain.exception.CannotDeactivateSelfException;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
+import com.wmsalves.routeops.identity.domain.exception.TooManyLoginAttemptsException;
+import com.wmsalves.routeops.identity.domain.exception.UserNotFoundException;
+import com.wmsalves.routeops.identity.domain.exception.WrongCurrentPasswordException;
 import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
@@ -19,6 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -93,6 +98,33 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({InvalidDriverUserException.class, InvalidRoutePlanException.class})
     ResponseEntity<ProblemDetail> handleInvalidReference(RuntimeException exception, HttpServletRequest request) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    ResponseEntity<ProblemDetail> handleTooManyAttempts(TooManyLoginAttemptsException exception,
+                                                         HttpServletRequest request) {
+        // Arredonda para cima: dizer 0 segundos faria o cliente repetir antes de a janela terminar.
+        long retryAfterSeconds = exception.getRetryAfter().plusMillis(999).toSeconds();
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds))
+                .body(createProblem(HttpStatus.TOO_MANY_REQUESTS, "Too many login attempts", exception.getMessage(), request));
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException exception, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "Resource not found", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(CannotDeactivateSelfException.class)
+    ResponseEntity<ProblemDetail> handleCannotDeactivateSelf(CannotDeactivateSelfException exception,
+                                                              HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Cannot deactivate yourself", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(WrongCurrentPasswordException.class)
+    ResponseEntity<ProblemDetail> handleWrongCurrentPassword(WrongCurrentPasswordException exception,
+                                                              HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "Wrong current password", exception.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)

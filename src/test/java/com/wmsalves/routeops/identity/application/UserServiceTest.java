@@ -1,7 +1,9 @@
 package com.wmsalves.routeops.identity.application;
 
+import com.wmsalves.routeops.identity.domain.exception.CannotDeactivateSelfException;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
+import com.wmsalves.routeops.identity.domain.exception.WrongCurrentPasswordException;
 import com.wmsalves.routeops.identity.domain.model.Role;
 import com.wmsalves.routeops.identity.domain.model.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,5 +71,30 @@ class UserServiceTest {
 
         assertThatThrownBy(() -> service.create(new CreateUserCommand("ana@example.com", multiByte, Role.DRIVER)))
                 .isInstanceOf(InvalidPasswordException.class);
+    }
+
+    @Test
+    void shouldNotLetAUserDeactivateThemselves() {
+        User user = service.create(new CreateUserCommand("ana@example.com", PASSWORD, Role.ADMIN));
+
+        assertThatThrownBy(() -> service.setActive(user.getId(), false, user.getId()))
+                .isInstanceOf(CannotDeactivateSelfException.class);
+        assertThat(user.isActive()).isTrue();
+    }
+
+    @Test
+    void shouldRequireTheCurrentPasswordAndAValidNewOne() {
+        User user = service.create(new CreateUserCommand("ana@example.com", PASSWORD, Role.DRIVER));
+        String newPassword = "a-brand-new-password";
+
+        assertThatThrownBy(() -> service.changeOwnPassword(user.getId(), "wrong-password-value", newPassword))
+                .isInstanceOf(WrongCurrentPasswordException.class);
+        assertThatThrownBy(() -> service.changeOwnPassword(user.getId(), PASSWORD, "short"))
+                .isInstanceOf(InvalidPasswordException.class);
+        assertThat(encoder.matches(PASSWORD, user.getPasswordHash())).isTrue();
+
+        service.changeOwnPassword(user.getId(), PASSWORD, newPassword);
+
+        assertThat(encoder.matches(newPassword, user.getPasswordHash())).isTrue();
     }
 }

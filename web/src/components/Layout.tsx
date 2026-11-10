@@ -19,7 +19,7 @@ export function Layout() {
           {role === 'ADMIN' && <NavLink to="/usuarios">Usuários</NavLink>}
         </nav>
         <div className="account">
-          <span>{roleLabels[role]}</span>
+          <NavLink to="/conta">{roleLabels[role]}</NavLink>
           <button type="button" onClick={logout}>Sair</button>
         </div>
       </header>

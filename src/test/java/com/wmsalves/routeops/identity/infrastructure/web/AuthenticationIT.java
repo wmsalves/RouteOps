@@ -34,6 +34,7 @@ import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -176,6 +177,105 @@ class AuthenticationIT {
         mockMvc.perform(createUser(adminToken, "new@example.com", "short"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid password"));
+    }
+
+    @Test
+    void shouldBlockLoginAfterRepeatedFailuresEvenWithTheRightPassword() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(login("limited@example.com", "wrong-password-value")).andExpect(status().isUnauthorized());
+        }
+        userService.create(new CreateUserCommand("limited@example.com", PASSWORD, Role.DRIVER));
+
+        mockMvc.perform(login("limited@example.com", PASSWORD))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(header().string("Content-Type", "application/problem+json"))
+                .andExpect(jsonPath("$.title").value("Too many login attempts"));
+    }
+
+    @Test
+    void shouldListUsersFilteredByRoleForAdminsOnly() throws Exception {
+        mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].passwordHash").doesNotExist());
+        mockMvc.perform(get("/api/v1/users").param("role", "DRIVER").header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].email").value("driver@example.com"))
+                .andExpect(jsonPath("$.content[0].active").value(true));
+        mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(operatorToken)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldStopADeactivatedUserFromLoggingInUntilReactivated() throws Exception {
+        String driverId = idOf("driver@example.com");
+
+        mockMvc.perform(post("/api/v1/users/{id}/deactivate", driverId).header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(login("driver@example.com", PASSWORD))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Email or password is incorrect"));
+
+        mockMvc.perform(post("/api/v1/users/{id}/activate", driverId).header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk());
+        mockMvc.perform(login("driver@example.com", PASSWORD)).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldNotLetAnAdminDeactivateThemselves() throws Exception {
+        mockMvc.perform(post("/api/v1/users/{id}/deactivate", idOf("admin@example.com"))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Cannot deactivate yourself"));
+        mockMvc.perform(post("/api/v1/users/{id}/deactivate", UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/users/{id}/deactivate", idOf("admin@example.com"))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(operatorToken)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldLetAnAdminResetAPassword() throws Exception {
+        String newPassword = "a-brand-new-password";
+
+        mockMvc.perform(put("/api/v1/users/{id}/password", idOf("driver@example.com"))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"%s\"}".formatted(newPassword)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(login("driver@example.com", PASSWORD)).andExpect(status().isUnauthorized());
+        mockMvc.perform(login("driver@example.com", newPassword)).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldLetAnyUserChangeTheirOwnPasswordKnowingTheCurrentOne() throws Exception {
+        String newPassword = "a-brand-new-password";
+
+        mockMvc.perform(changeOwnPassword(driverToken, "wrong-password-value", newPassword))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Wrong current password"));
+        mockMvc.perform(changeOwnPassword(driverToken, PASSWORD, "short"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid password"));
+
+        mockMvc.perform(changeOwnPassword(driverToken, PASSWORD, newPassword)).andExpect(status().isOk());
+        mockMvc.perform(login("driver@example.com", newPassword)).andExpect(status().isOk());
+    }
+
+    private String idOf(String email) {
+        return jdbcTemplate.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email).toString();
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder changeOwnPassword(
+            String token, String currentPassword, String newPassword) {
+        return put("/api/v1/users/me/password")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(currentPassword, newPassword));
     }
 
     private void assertUnauthorized(String token) throws Exception {

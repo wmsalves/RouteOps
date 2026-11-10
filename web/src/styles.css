@@ -61,7 +61,8 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .topbar nav a { padding: 0.35rem 0.7rem; border-radius: 6px; color: var(--muted); text-decoration: none; }
 .topbar nav a:hover { color: var(--text); }
 .topbar nav a.active { background: #e4edfa; color: var(--accent-dark); font-weight: 600; }
-.account { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); }
+.account { display: flex; align-items: center; gap: 0.75rem; }
+.account a { color: var(--muted); }
 
 .content { max-width: 1180px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1rem; }
 .page-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
