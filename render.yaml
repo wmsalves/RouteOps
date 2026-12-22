@@ -21,6 +21,16 @@ services:
         value: native
       - key: SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER
         value: CF-Connecting-IP
+      # Servidores públicos do OpenStreetMap: no máximo uma chamada por segundo, identificada pelo endereço da demonstração.
+      - key: ROUTING_URL
+        value: https://router.project-osrm.org
+      - key: GEOCODING_URL
+        value: https://nominatim.openstreetmap.org
+      - key: OUTBOUND_USER_AGENT
+        value: RouteOps-demo/0.1 (+https://routeops-8lyw.onrender.com)
+      # Com pouca CPU, a primeira conexão segura depois de acordar pode passar dos 4 segundos padrão.
+      - key: OUTBOUND_TIMEOUT
+        value: PT8S
       - key: JWT_SECRET
         generateValue: true
       # O painel pede estes valores na criação; eles nunca ficam no repositório.

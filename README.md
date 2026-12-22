@@ -119,6 +119,8 @@ SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 - During the day, the seeded routes follow the clock. What visitors change stays as they left it, and the demo driver always has a route with stops to finish.
 - The sign-in screen offers two buttons, operator and driver, instead of asking for a password. There is no administrator, and the user passwords are random and never shown.
 - Every visitor shares the same data, so what one types is visible to the others until the next rebuild.
+- Visitors can create a limited number of deliveries, routes, and vehicles per day; after that, the API answers `429` until the next rebuild.
+- When an OSRM server is configured, one request brings the streets between all the seeded addresses, before the rebuild locks the database.
 - The application refuses to start if `ADMIN_EMAIL` or `ADMIN_PASSWORD` is set, or if the database has data that the demo did not create.
 
 ## Container image
@@ -142,7 +144,7 @@ Then open `http://localhost:8080`. The demo needs an empty database; `--network 
    - `DB_URL`: `jdbc:postgresql://<host>/<database>?sslmode=require`
    - `DB_USERNAME` and `DB_PASSWORD`: the role and its password
 
-Render generates `JWT_SECRET` and deploys each push to `main` after the CI checks pass. The free plan suspends the application after 15 minutes without visits, so the next visitor waits for it to start. That takes about a minute: the build runs the application once and stores what Java learned from it, which cut the startup from 228 to 52 seconds with 512 MB and a tenth of a CPU. CI repeats this measurement and fails above two minutes. Do not keep it awake with a monitoring service: the database would never rest, and would use up its free hours before the end of the month.
+Render generates `JWT_SECRET` and deploys each push to `main` after the CI checks pass. The free plan suspends the application after 15 minutes without visits, so the next visitor waits for it to start. That takes about a minute: the build runs the application once and stores what Java learned from it, which cut the startup from 228 to 52 seconds with 512 MB and a tenth of a CPU. CI repeats this measurement and fails above two minutes. The demo there uses the public OSRM and Nominatim servers. If you publish your own, change `OUTBOUND_USER_AGENT` in `render.yaml` to its address, because those servers require each application to identify itself. Do not keep it awake with a monitoring service: the database would never rest, and would use up its free hours before the end of the month.
 
 ## Run tests
 
