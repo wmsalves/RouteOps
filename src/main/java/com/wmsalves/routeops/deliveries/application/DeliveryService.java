@@ -7,6 +7,7 @@ import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
 import com.wmsalves.routeops.deliveries.domain.model.ProofOfDelivery;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,11 +26,14 @@ public class DeliveryService {
 
     private final DeliveryRepository repository;
     private final AssignedDeliveries assignedDeliveries;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public DeliveryService(DeliveryRepository repository, AssignedDeliveries assignedDeliveries, Clock clock) {
+    public DeliveryService(DeliveryRepository repository, AssignedDeliveries assignedDeliveries,
+                           ApplicationEventPublisher events, Clock clock) {
         this.repository = repository;
         this.assignedDeliveries = assignedDeliveries;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -78,7 +82,7 @@ public class DeliveryService {
         }
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(targetStatus, clock);
-        return repository.save(delivery);
+        return delivery.getStatus().isFinished() ? saveFinished(delivery) : repository.save(delivery);
     }
 
     /** Reserva a entrega para um plano; chamado apenas pelo módulo de planejamento. */
@@ -100,7 +104,7 @@ public class DeliveryService {
         ensureReachable(id, access);
         Delivery delivery = findOrThrow(id);
         delivery.deliver(proof, clock);
-        return repository.save(delivery);
+        return saveFinished(delivery);
     }
 
     @Transactional
@@ -108,7 +112,7 @@ public class DeliveryService {
         ensureReachable(id, access);
         Delivery delivery = findOrThrow(id);
         delivery.fail(reason, clock);
-        return repository.save(delivery);
+        return saveFinished(delivery);
     }
 
     /** Devolve a nova tentativa, que entra na fila como qualquer entrega criada. */
@@ -141,7 +145,13 @@ public class DeliveryService {
     public Delivery cancel(UUID id) {
         Delivery delivery = findOrThrow(id);
         delivery.cancel(clock);
-        return repository.save(delivery);
+        return saveFinished(delivery);
+    }
+
+    private Delivery saveFinished(Delivery delivery) {
+        Delivery saved = repository.save(delivery);
+        events.publishEvent(new DeliveryFinished(saved));
+        return saved;
     }
 
     /** Responde como "não encontrada" para não revelar a um motorista quais outras entregas existem. */

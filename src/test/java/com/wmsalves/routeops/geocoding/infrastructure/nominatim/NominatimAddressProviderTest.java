@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.wmsalves.routeops.geocoding.domain.AddressMatch;
 import com.wmsalves.routeops.geocoding.domain.AddressSearchUnavailableException;
 import com.wmsalves.routeops.shared.infrastructure.http.OutboundHttpSettings;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -52,7 +53,7 @@ class NominatimAddressProviderTest {
     private static NominatimAddressProvider provider(HttpServer server) {
         return new NominatimAddressProvider(
                 new GeocodingSettings("http://localhost:" + server.getAddress().getPort(), "br"),
-                new OutboundHttpSettings("RouteOps/test", Duration.ofSeconds(2), Duration.ZERO));
+                new OutboundHttpSettings("RouteOps/test", Duration.ofSeconds(2), Duration.ZERO), new SimpleMeterRegistry());
     }
 
     private static HttpServer server(int status, String body, List<String> requests) throws Exception {

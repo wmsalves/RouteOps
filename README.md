@@ -396,6 +396,31 @@ The API asks a [Nominatim](https://nominatim.org) server for the coordinates of 
 
 The [public server](https://operations.osmfoundation.org/policies/nominatim/) accepts at most one request per second for the whole application and forbids autocomplete. The searched text is sent to it, so use your own server for real customer addresses. The cache and the rate limit live in memory and count per instance.
 
+### Metrics
+
+`GET /actuator/prometheus` answers in the Prometheus format to whoever sends `METRICS_TOKEN` as a bearer token. The endpoint stays closed while the token is not set. User tokens do not open it, not even an administrator's, and the metrics token opens nothing else.
+
+| Metric                                | Labels                | What it tells                                                       |
+| ------------------------------------- | --------------------- | ------------------------------------------------------------------- |
+| `routeops_deliveries_finished_total`  | `outcome`, `reason`   | Deliveries completed, failed by reason, and cancelled               |
+| `routeops_deliveries_delay_seconds`   |                       | How late each delivery was, compared with its plan                  |
+| `routeops_routes_planned_total`       |                       | Routes created; `routeops_routes_planned_stops_total` has the stops |
+| `routeops_outbound_calls_seconds`     | `service`, `outcome`  | Calls to the routing and address servers, and how many failed       |
+| `routeops_outbound_skipped_total`     | `service`, `reason`   | Calls not made because the queue was full or after a failure        |
+| `http_server_requests_seconds`        | `uri`, `status`, ...  | Response time; refused logins are `401` and `429` on the login path |
+
+Labels never carry identifiers, addresses, or names. Counters start from zero when the application restarts, and in the demo they include the seeded deliveries. To collect them:
+
+```yaml
+scrape_configs:
+  - job_name: routeops
+    metrics_path: /actuator/prometheus
+    authorization:
+      credentials_file: /etc/prometheus/routeops-token
+    static_configs:
+      - targets: ["localhost:8080"]
+```
+
 ### Concurrency
 
 Every delivery response includes a `version`, which increases with each change. `PUT` requires the `version` the client last read, in the same body as the fields being replaced, and answers `409 Conflict` if the delivery has changed since then. Status changes and cancellation do not take a version because the lifecycle rules already guard them; if two of them race, the losing request also receives `409 Conflict`.
@@ -428,5 +453,5 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Add observability, idempotency, and richer operational metrics.
+1. Add request idempotency.
 2. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.

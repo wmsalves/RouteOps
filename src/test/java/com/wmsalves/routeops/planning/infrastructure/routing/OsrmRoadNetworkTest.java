@@ -7,6 +7,9 @@ import com.wmsalves.routeops.planning.domain.model.GeoPoint;
 import com.wmsalves.routeops.planning.domain.model.StraightLineTravel;
 import com.wmsalves.routeops.planning.domain.model.TravelTable.Leg;
 import com.wmsalves.routeops.shared.infrastructure.http.OutboundHttpSettings;
+import com.wmsalves.routeops.shared.infrastructure.http.OutboundMeter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
@@ -101,6 +104,10 @@ class OsrmRoadNetworkTest {
             assertThat(network.travelBetween(List.of(DEPOT, STOP), List.of()).approximate()).isTrue();
             assertThat(network.pathThrough(List.of(DEPOT, STOP)).points()).containsExactly(DEPOT, STOP);
             assertThat(osrm.requests.size()).isEqualTo(1);
+            assertThat(osrm.meters.timer("routeops.outbound.calls", "service", "routing", "outcome", "error").count())
+                    .isEqualTo(1);
+            assertThat(osrm.meters.counter("routeops.outbound.skipped", "service", "routing", "reason", "paused").count())
+                    .isEqualTo(1);
 
             clock.now = clock.now.plusSeconds(31);
             network.pathThrough(List.of(DEPOT, STOP));
@@ -112,6 +119,7 @@ class OsrmRoadNetworkTest {
 
         private final List<String> requests = new ArrayList<>();
         private final HttpServer server;
+        private final MeterRegistry meters = new SimpleMeterRegistry();
 
         FakeOsrm(int status, String body) throws Exception {
             server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -130,7 +138,8 @@ class OsrmRoadNetworkTest {
             OutboundHttpSettings http = new OutboundHttpSettings("RouteOps/test", Duration.ofSeconds(2), Duration.ZERO);
             return new OsrmRoadNetwork(
                     new OsrmClient(http.clientFor("http://localhost:" + server.getAddress().getPort())),
-                    new StraightLineRoadNetwork(new StraightLineTravel(25, 1.3)), 1.5, http.newPacer(), clock);
+                    new StraightLineRoadNetwork(new StraightLineTravel(25, 1.3)), 1.5, http.newPacer(),
+                    new OutboundMeter(meters, "routing"), clock);
         }
 
         @Override

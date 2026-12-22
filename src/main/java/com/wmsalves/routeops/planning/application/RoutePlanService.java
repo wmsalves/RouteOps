@@ -22,6 +22,7 @@ import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import com.wmsalves.routeops.planning.domain.model.RouteSchedule;
 import com.wmsalves.routeops.planning.domain.model.RouteStop;
 import com.wmsalves.routeops.planning.domain.model.RoutingProfile;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,12 +50,14 @@ public class RoutePlanService {
     private final RoadNetwork roadNetwork;
     private final PlanningSettings settings;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public RoutePlanService(RoutePlanRepository repository, DriverService driverService,
                             VehicleService vehicleService, DeliveryService deliveryService,
                             RoadNetwork roadNetwork, PlanningSettings settings,
-                            PlatformTransactionManager transactionManager, Clock clock) {
+                            PlatformTransactionManager transactionManager, ApplicationEventPublisher events,
+                            Clock clock) {
         this.repository = repository;
         this.driverService = driverService;
         this.vehicleService = vehicleService;
@@ -62,6 +65,7 @@ public class RoutePlanService {
         this.roadNetwork = roadNetwork;
         this.settings = settings;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.events = events;
         this.clock = clock;
     }
 
@@ -155,7 +159,9 @@ public class RoutePlanService {
                         .map(arrival -> new PlannedStop(arrival.stop().deliveryId(), arrival.time())).toList(),
                 schedule.distanceKm(), clock);
         plan.getDeliveryIds().forEach(deliveryService::plan);
-        return repository.save(plan);
+        RoutePlan saved = repository.save(plan);
+        events.publishEvent(new RoutePlanned(saved));
+        return saved;
     }
 
     private void ensureAvailable(CreateRoutePlanCommand command) {

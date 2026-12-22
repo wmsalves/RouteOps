@@ -3,6 +3,7 @@ package com.wmsalves.routeops.planning.infrastructure.routing;
 import com.wmsalves.routeops.planning.application.RoadNetwork;
 import com.wmsalves.routeops.planning.domain.model.GeoPoint;
 import com.wmsalves.routeops.planning.domain.model.TravelTable.Leg;
+import com.wmsalves.routeops.shared.infrastructure.http.OutboundMeter;
 import com.wmsalves.routeops.shared.infrastructure.http.RecentCache;
 import com.wmsalves.routeops.shared.infrastructure.http.RequestPacer;
 import org.slf4j.Logger;
@@ -37,6 +38,7 @@ class OsrmRoadNetwork implements RoadNetwork {
     private final RoadNetwork fallback;
     private final double trafficFactor;
     private final RequestPacer pacer;
+    private final OutboundMeter meter;
     private final Clock clock;
     private final RecentCache<Trip, Leg> legs = new RecentCache<>(CACHED_LEGS);
     private final RecentCache<List<GeoPoint>, List<GeoPoint>> paths = new RecentCache<>(CACHED_PATHS);
@@ -45,11 +47,13 @@ class OsrmRoadNetwork implements RoadNetwork {
     private record Trip(GeoPoint from, GeoPoint to) {
     }
 
-    OsrmRoadNetwork(OsrmClient client, RoadNetwork fallback, double trafficFactor, RequestPacer pacer, Clock clock) {
+    OsrmRoadNetwork(OsrmClient client, RoadNetwork fallback, double trafficFactor, RequestPacer pacer,
+                    OutboundMeter meter, Clock clock) {
         this.client = client;
         this.fallback = fallback;
         this.trafficFactor = trafficFactor;
         this.pacer = pacer;
+        this.meter = meter;
         this.clock = clock;
     }
 
@@ -113,11 +117,16 @@ class OsrmRoadNetwork implements RoadNetwork {
     }
 
     private <R> Optional<R> ask(Supplier<R> call) {
-        if (clock.instant().isBefore(pausedUntil) || !pacer.awaitTurn(MAXIMUM_WAIT)) {
+        if (clock.instant().isBefore(pausedUntil)) {
+            meter.skipped("paused");
+            return Optional.empty();
+        }
+        if (!pacer.awaitTurn(MAXIMUM_WAIT)) {
+            meter.skipped("busy");
             return Optional.empty();
         }
         try {
-            return Optional.of(call.get());
+            return Optional.of(meter.time(call));
         } catch (RestClientException exception) {
             pausedUntil = clock.instant().plus(PAUSE_AFTER_FAILURE);
             // Só o tipo do erro: a mensagem traz a URL e, com ela, a localização das entregas.
