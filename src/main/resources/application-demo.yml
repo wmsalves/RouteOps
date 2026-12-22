@@ -1,0 +1,5 @@
+# Demonstração pública: dados fictícios, refeitos todo dia e sem administrador. Apaga o próprio banco a cada dia.
+# O banco e o JWT_SECRET vêm do ambiente, como em qualquer implantação.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo

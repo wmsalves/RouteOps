@@ -47,6 +47,11 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<User> findByEmail(String email) {
+        return repository.findByEmail(User.normalizeEmail(email));
+    }
+
+    @Transactional(readOnly = true)
     public Page<User> list(Role role, Pageable pageable) {
         return repository.findAll(role, pageable);
     }
