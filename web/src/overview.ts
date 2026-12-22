@@ -30,11 +30,6 @@ export function deliveredCount(route: RouteOverview): number {
   return route.stops.filter((stop) => stop.status === 'DELIVERED').length;
 }
 
-/** Primeira parada que ainda não foi encerrada. */
-export function nextStop(route: RouteOverview): StopOverview | undefined {
-  return route.stops.find((stop) => ['transit', 'late', 'planned'].includes(stopState(stop)));
-}
-
 /** Situação de uma rota inteira, resumida em uma palavra no cartão. */
 export type RoutePulse = 'late' | 'on-time' | 'waiting' | 'finished';
 
@@ -47,16 +42,26 @@ export const routePulseLabels: Record<RoutePulse, string> = {
 
 export function routePulse(route: RouteOverview): RoutePulse {
   if (route.stops.some((stop) => stop.late)) return 'late';
-  if (!nextStop(route)) return 'finished';
+  if (pendingCount(route) === 0) return 'finished';
   return route.status === 'PLANNED' ? 'waiting' : 'on-time';
 }
 
-/** Rota em andamento, e sem atraso, com a próxima chegada mais cedo. */
-export function featuredRoute(overview: DailyOverview): RouteOverview | null {
-  const arrival = (route: RouteOverview) => nextStop(route)?.plannedArrival;
+export interface Arrival {
+  route: RouteOverview;
+  stop: StopOverview;
+}
+
+/** Próximas chegadas do dia, de todas as rotas. As atrasadas ficam de fora porque já aparecem nos alertas. */
+export function upcomingArrivals(overview: DailyOverview, limit: number): Arrival[] {
   return overview.routes
-    .filter((route) => route.status === 'IN_PROGRESS' && routePulse(route) === 'on-time' && arrival(route))
-    .sort((a, b) => arrival(a)!.localeCompare(arrival(b)!))[0] ?? null;
+    .flatMap((route) => route.stops.map((stop) => ({ route, stop })))
+    .filter(({ stop }) => stop.plannedArrival && ['transit', 'planned'].includes(stopState(stop)))
+    .sort((a, b) => a.stop.plannedArrival!.localeCompare(b.stop.plannedArrival!))
+    .slice(0, limit);
+}
+
+export function pendingCount(route: RouteOverview): number {
+  return route.stops.filter((stop) => ['transit', 'late', 'planned'].includes(stopState(stop))).length;
 }
 
 export type Alert =

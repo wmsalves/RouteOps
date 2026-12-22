@@ -9,7 +9,6 @@ export function LoginPage() {
 
   return (
     <main className="login">
-      <Scene />
       {demo === true && <DemoLogin />}
       {demo === false && <PasswordLogin />}
     </main>
@@ -22,6 +21,7 @@ function DemoLogin() {
 
   return (
     <section className="panel" aria-labelledby="demo-title">
+      <Scene />
       <Logo />
       <h1 id="demo-title">Demonstração</h1>
       <p className="muted">Acompanhe um dia de entregas em Belo Horizonte. Não é preciso criar conta.</p>
@@ -53,6 +53,7 @@ function PasswordLogin() {
 
   return (
     <form className="panel" onSubmit={submit}>
+      <Scene />
       <h1><Logo /></h1>
       <p className="muted">Entre para gerenciar entregas e rotas.</p>
       <Field label="E-mail">

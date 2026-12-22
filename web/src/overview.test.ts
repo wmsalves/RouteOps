@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, RouteOverview, StopOverview } from './api/types';
-import { alertsOf, featuredRoute, formatDelay, routePulse } from './overview';
+import { alertsOf, formatDelay, routePulse, upcomingArrivals } from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -20,21 +20,18 @@ describe('routePulse', () => {
   });
 });
 
-describe('featuredRoute', () => {
-  const running = (planId: string, ...stops: StopOverview[]): RouteOverview => ({ ...route(...stops), planId, status: 'IN_PROGRESS' });
-
-  it('escolhe a próxima chegada, sem contar rotas atrasadas ou encerradas', () => {
+describe('upcomingArrivals', () => {
+  it('junta as rotas por horário, sem as paradas atrasadas ou encerradas', () => {
     const day = overview(
-      running('tarde', stop({ plannedArrival: '15:00:00' })),
-      running('cedo', stop({ status: 'DELIVERED', plannedArrival: '08:00:00' }), stop({ plannedArrival: '12:30:00' })),
-      running('atrasada', stop({ late: true, plannedArrival: '10:00:00' })),
-      running('encerrada', stop({ status: 'DELIVERED' })),
+      route(stop({ deliveryId: 'tarde', plannedArrival: '15:00:00' }), stop({ deliveryId: 'atrasada', late: true, plannedArrival: '10:00:00' })),
+      route(
+        stop({ deliveryId: 'entregue', status: 'DELIVERED', plannedArrival: '08:00:00' }),
+        stop({ deliveryId: 'cedo', plannedArrival: '12:30:00' }),
+        stop({ deliveryId: 'sem horário', plannedArrival: null }),
+      ),
     );
-    expect(featuredRoute(day)?.planId).toBe('cedo');
-  });
-
-  it('não escolhe nenhuma quando não há chegada prevista', () => {
-    expect(featuredRoute(overview(running('sem horário', stop({ plannedArrival: null }))))).toBeNull();
+    expect(upcomingArrivals(day, 5).map(({ stop }) => stop.deliveryId)).toEqual(['cedo', 'tarde']);
+    expect(upcomingArrivals(day, 1)).toHaveLength(1);
   });
 });
 
