@@ -1,5 +1,9 @@
 # Demonstração pública: dados fictícios, refeitos todo dia e sem administrador. Apaga o próprio banco a cada dia.
 # O banco e o JWT_SECRET vêm do ambiente, como em qualquer implantação.
 spring:
+  datasource:
+    hikari:
+      # Um plano gratuito tem pouca memória, e cada conexão ocupa também a do banco.
+      maximum-pool-size: 5
   flyway:
     locations: classpath:db/migration,classpath:db/demo

@@ -79,13 +79,13 @@ jobs:
       - name: Start the demo
         run: |
           docker run --detach --name routeops --network host \
-            --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" routeops
+            --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" routeops
           curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null \
-            http://localhost:8080/actuator/health
+            http://localhost:10000/actuator/health/readiness
       - name: Check the demo
         shell: bash
         run: |
-          base=http://localhost:8080
+          base=http://localhost:10000
           expect() { # expected status, path, curl options
             local status
             status=$(curl --silent --output /dev/null --write-out '%{http_code}' "${@:3}" "$base$2")

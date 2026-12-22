@@ -1,0 +1,26 @@
+# Demonstração pública no Render. O banco fica no Neon, na mesma região.
+services:
+  - type: web
+    name: routeops
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    # Não consulta o banco: uma falha passageira dele não pode reiniciar a aplicação.
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: demo
+      # O proxy do Render informa o endereço do visitante, usado no limite de tentativas de login.
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: native
+      - key: JWT_SECRET
+        generateValue: true
+      # O painel pede estes valores na criação; eles nunca ficam no repositório.
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false

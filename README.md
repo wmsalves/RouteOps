@@ -28,7 +28,7 @@ com.wmsalves.routeops
 ├── fleet                   # Drivers and vehicles (same layers)
 ├── geocoding               # Address search (same layers)
 ├── planning                # Route plans, schedule, optimizer, and daily overview (same layers)
-├── demo                    # Fictional data, only in the dev profile
+├── demo                    # Fictional data, only in the dev and demo profiles
 └── shared.infrastructure   # Cross-cutting configuration and error handling
 ```
 
@@ -132,6 +132,17 @@ docker run --rm --network host -e SPRING_PROFILES_ACTIVE=demo -e JWT_SECRET="$(o
 ```
 
 Then open `http://localhost:8080`. The demo needs an empty database; `--network host` works on Linux, and on Docker Desktop once host networking is enabled. The CI workflow builds this image, starts it with PostgreSQL, and checks the console, both demo entries, and the block on user management.
+
+## Publish the demo
+
+`render.yaml` describes the demo on [Render](https://render.com), with the database on [Neon](https://neon.tech). Both have a free plan and a region in Virginia, which keeps them close to each other.
+
+1. Create a Neon project for the demo alone, with PostgreSQL 17 in `aws-us-east-1`.
+2. In Render, create a Blueprint from this repository. It asks for the three database settings, taken from the direct connection of Neon, not the pooled one:
+   - `DB_URL`: `jdbc:postgresql://<host>/<database>?sslmode=require`
+   - `DB_USERNAME` and `DB_PASSWORD`: the role and its password
+
+Render generates `JWT_SECRET` and deploys each push to `main` after the CI checks pass. The free plan suspends the application after 15 minutes without visits, so the next visitor waits for it to start. Do not keep it awake with a monitoring service: the database would never rest, and would use up its free hours before the end of the month.
 
 ## Run tests
 

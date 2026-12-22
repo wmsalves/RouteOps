@@ -1,3 +1,7 @@
+server:
+  # Nome usado pelas hospedagens para informar a porta.
+  port: ${PORT:8080}
+
 spring:
   application:
     name: routeops
