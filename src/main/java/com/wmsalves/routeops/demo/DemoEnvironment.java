@@ -13,7 +13,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
@@ -38,25 +39,31 @@ class DemoEnvironment implements ApplicationRunner {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final DemoScenario scenario;
+    private final TransactionTemplate transaction;
 
-    DemoEnvironment(NamedParameterJdbcTemplate jdbc, DemoScenario scenario, SecurityProperties security) {
+    DemoEnvironment(NamedParameterJdbcTemplate jdbc, DemoScenario scenario, SecurityProperties security,
+                    PlatformTransactionManager transactionManager) {
         if (StringUtils.hasText(security.admin().email()) || StringUtils.hasText(security.admin().password())) {
             throw new IllegalStateException("The demo profile has no administrator; remove ADMIN_EMAIL and ADMIN_PASSWORD");
         }
         this.jdbc = jdbc;
         this.scenario = scenario;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** Uma falha aqui impede a aplicação de subir, por exemplo quando o banco não é da demonstração. */
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
         refresh();
     }
 
     @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT2M")
-    @Transactional
     public void refresh() {
+        scenario.loadStreets();
+        transaction.executeWithoutResult(status -> rebuildOrAdvance());
+    }
+
+    private void rebuildOrAdvance() {
         LocalDate today = scenario.now().toLocalDate();
         // A linha fica bloqueada para duas instâncias não refazerem os dados ao mesmo tempo.
         LocalDate createdFor = jdbc.queryForObject("SELECT created_for FROM demo_state FOR UPDATE",

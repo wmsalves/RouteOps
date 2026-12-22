@@ -16,8 +16,10 @@ import com.wmsalves.routeops.identity.domain.model.Role;
 import com.wmsalves.routeops.identity.domain.model.User;
 import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
 import com.wmsalves.routeops.planning.application.PlanningSettings;
+import com.wmsalves.routeops.planning.application.RoadNetwork;
 import com.wmsalves.routeops.planning.application.RoutePlanRepository;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
+import com.wmsalves.routeops.planning.domain.model.GeoPoint;
 import com.wmsalves.routeops.planning.domain.model.PlannedStop;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import com.wmsalves.routeops.planning.domain.model.RoutePlanStatus;
@@ -95,24 +97,38 @@ class DemoScenario {
                     afternoon("Pneus", "Jardim Teresópolis, Betim", "-19.9680", "-44.1200", 120),
                     afternoon("Compressor", "Centro, Betim", "-19.9680", "-44.1980", 75)), Script.ON_TIME));
 
+    /** Entregas que ainda esperam uma rota. */
+    private static final List<DeliveryDetails> WAITING = List.of(
+            waiting("Vacinas refrigeradas", "Tirol, Belo Horizonte", "-19.9950", "-44.0350", HIGH, 40, MORNING, LocalTime.of(10, 0)),
+            waiting("Material hospitalar", "Santa Efigênia, Belo Horizonte", "-19.9200", "-43.9220", HIGH, 120, MORNING, LocalTime.of(11, 0)),
+            waiting("Peças automotivas", "Barreiro, Belo Horizonte", "-19.9757", "-44.0267", NORMAL, 210, MORNING, EVENING),
+            waiting("Livros didáticos", "Buritis, Belo Horizonte", "-19.9750", "-43.9680", NORMAL, 95, MORNING, EVENING),
+            waiting("Toners", "Centro, Belo Horizonte", "-19.9190", "-43.9386", NORMAL, 75, MORNING, EVENING),
+            waiting("Uniformes", "Cidade Nova, Belo Horizonte", "-19.8900", "-43.9250", NORMAL, 110, MORNING, EVENING),
+            waiting("Ração", "Eldorado, Contagem", "-19.9410", "-44.0360", NORMAL, 320, MORNING, EVENING),
+            waiting("Cafeteiras", "Savassi, Belo Horizonte", "-19.9380", "-43.9340", LOW, 60, MORNING, EVENING),
+            waiting("Móveis desmontados", "Castelo, Belo Horizonte", "-19.8800", "-44.0000", LOW, 260, MORNING, EVENING));
+
     private final UserService userService;
     private final DriverService driverService;
     private final VehicleService vehicleService;
     private final DeliveryService deliveryService;
     private final RoutePlanService routePlanService;
     private final RoutePlanRepository routePlans;
+    private final RoadNetwork roadNetwork;
     private final PlanningSettings settings;
     private final Clock clock;
 
     DemoScenario(UserService userService, DriverService driverService, VehicleService vehicleService,
                  DeliveryService deliveryService, RoutePlanService routePlanService, RoutePlanRepository routePlans,
-                 PlanningSettings settings, Clock clock) {
+                 RoadNetwork roadNetwork, PlanningSettings settings, Clock clock) {
         this.userService = userService;
         this.driverService = driverService;
         this.vehicleService = vehicleService;
         this.deliveryService = deliveryService;
         this.routePlanService = routePlanService;
         this.routePlans = routePlans;
+        this.roadNetwork = roadNetwork;
         this.settings = settings;
         this.clock = clock;
     }
@@ -124,6 +140,17 @@ class DemoScenario {
 
     LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), settings.timeZone());
+    }
+
+    /**
+     * Traz de uma vez os caminhos entre todos os endereços do cenário. Criar as rotas depois não chama o servidor de
+     * rotas, então ninguém o espera com o banco bloqueado. Se ele falhar, as rotas usam a linha reta.
+     */
+    void loadStreets() {
+        Stream<DeliveryDetails> planned = ROUTES.stream().flatMap(route -> route.places().stream());
+        List<GeoPoint> points = Stream.concat(Stream.of(settings.depotLocation()), Stream.concat(planned, WAITING.stream())
+                .map(details -> new GeoPoint(details.latitude().doubleValue(), details.longitude().doubleValue()))).toList();
+        roadNetwork.travelBetween(points, List.of());
     }
 
     /** Exige um banco sem motoristas, veículos nem entregas. */
@@ -138,15 +165,7 @@ class DemoScenario {
             plan(route, driverId, vehicleId);
         }
 
-        createDelivery("Vacinas refrigeradas", "Tirol, Belo Horizonte", "-19.9950", "-44.0350", HIGH, 40, MORNING, LocalTime.of(10, 0));
-        createDelivery("Material hospitalar", "Santa Efigênia, Belo Horizonte", "-19.9200", "-43.9220", HIGH, 120, MORNING, LocalTime.of(11, 0));
-        createDelivery("Peças automotivas", "Barreiro, Belo Horizonte", "-19.9757", "-44.0267", NORMAL, 210, MORNING, EVENING);
-        createDelivery("Livros didáticos", "Buritis, Belo Horizonte", "-19.9750", "-43.9680", NORMAL, 95, MORNING, EVENING);
-        createDelivery("Toners", "Centro, Belo Horizonte", "-19.9190", "-43.9386", NORMAL, 75, MORNING, EVENING);
-        createDelivery("Uniformes", "Cidade Nova, Belo Horizonte", "-19.8900", "-43.9250", NORMAL, 110, MORNING, EVENING);
-        createDelivery("Ração", "Eldorado, Contagem", "-19.9410", "-44.0360", NORMAL, 320, MORNING, EVENING);
-        createDelivery("Cafeteiras", "Savassi, Belo Horizonte", "-19.9380", "-43.9340", LOW, 60, MORNING, EVENING);
-        createDelivery("Móveis desmontados", "Castelo, Belo Horizonte", "-19.8800", "-44.0000", LOW, 260, MORNING, EVENING);
+        WAITING.forEach(details -> deliveryService.create(new CreateDeliveryCommand(details)));
     }
 
     /**
@@ -248,12 +267,6 @@ class DemoScenario {
         return deliveryService.get(deliveryId, DeliveryAccess.unrestricted()).getStatus();
     }
 
-    private void createDelivery(String description, String address, String latitude, String longitude,
-                                DeliveryPriority priority, int weightKg, LocalTime windowStart, LocalTime windowEnd) {
-        deliveryService.create(new CreateDeliveryCommand(new DeliveryDetails(description, address,
-                new BigDecimal(latitude), new BigDecimal(longitude), priority, weightKg, windowStart, windowEnd)));
-    }
-
     /** Abre a janela mais tarde a cada parada, para a rota ocupar o dia e o painel ter movimento a qualquer hora. */
     private static DeliveryDetails opening(DeliveryDetails details, int minutesLater) {
         return new DeliveryDetails(details.description(), details.address(), details.latitude(), details.longitude(),
@@ -265,6 +278,13 @@ class DemoScenario {
                                          int weightKg) {
         return new DeliveryDetails(description, address, new BigDecimal(latitude), new BigDecimal(longitude), NORMAL,
                 weightKg, MORNING, EVENING);
+    }
+
+    private static DeliveryDetails waiting(String description, String address, String latitude, String longitude,
+                                           DeliveryPriority priority, int weightKg, LocalTime windowStart,
+                                           LocalTime windowEnd) {
+        return new DeliveryDetails(description, address, new BigDecimal(latitude), new BigDecimal(longitude), priority,
+                weightKg, windowStart, windowEnd);
     }
 
     private static DeliveryDetails afternoon(String description, String address, String latitude, String longitude,
