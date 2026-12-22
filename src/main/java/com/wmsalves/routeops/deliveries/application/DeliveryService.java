@@ -11,7 +11,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class DeliveryService {
@@ -28,9 +33,7 @@ public class DeliveryService {
 
     @Transactional
     public Delivery create(CreateDeliveryCommand command) {
-        Delivery delivery = Delivery.create(command.description(), command.pickupAddress(),
-                command.pickupLatitude(), command.pickupLongitude(), command.deliveryAddress(),
-                command.deliveryLatitude(), command.deliveryLongitude(), command.priority(), clock);
+        Delivery delivery = Delivery.create(command.details(), clock);
         return repository.save(delivery);
     }
 
@@ -54,9 +57,7 @@ public class DeliveryService {
         if (delivery.getVersion() != command.expectedVersion()) {
             throw new DeliveryVersionConflictException(id, command.expectedVersion(), delivery.getVersion());
         }
-        delivery.updateDetails(command.description(), command.pickupAddress(), command.pickupLatitude(),
-                command.pickupLongitude(), command.deliveryAddress(), command.deliveryLatitude(),
-                command.deliveryLongitude(), command.priority(), clock);
+        delivery.updateDetails(command.details(), clock);
         return repository.save(delivery);
     }
 
@@ -81,6 +82,16 @@ public class DeliveryService {
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(DeliveryStatus.PLANNED, clock);
         return repository.save(delivery);
+    }
+
+    /** Devolve as entregas na ordem dos ids recebidos. */
+    @Transactional(readOnly = true)
+    public List<Delivery> getAll(List<UUID> ids) {
+        Map<UUID, Delivery> byId = repository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Delivery::getId, Function.identity()));
+        return ids.stream()
+                .map(id -> Optional.ofNullable(byId.get(id)).orElseThrow(() -> new DeliveryNotFoundException(id)))
+                .toList();
     }
 
     @Transactional

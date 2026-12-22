@@ -4,6 +4,7 @@ import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDrive
 import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
 import com.wmsalves.routeops.planning.application.RouteSuggestion;
+import com.wmsalves.routeops.planning.domain.model.PlannedStop;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import com.wmsalves.routeops.planning.domain.model.RoutePlanStatus;
 import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
@@ -50,7 +51,7 @@ public class RoutePlanController {
             @ApiResponse(responseCode = "201", description = "Route plan created"),
             @ApiResponse(responseCode = "400", description = "Invalid request"),
             @ApiResponse(responseCode = "404", description = "Driver, vehicle or delivery not found"),
-            @ApiResponse(responseCode = "409", description = "A delivery is not in CREATED or is already planned")
+            @ApiResponse(responseCode = "409", description = "Delivery not available, driver or vehicle busy, overload or late arrival")
     })
     RoutePlanResponse create(@Valid @RequestBody CreateRoutePlanRequest request) {
         return RoutePlanResponse.from(service.create(new CreateRoutePlanCommand(request.driverId(),
@@ -74,13 +75,13 @@ public class RoutePlanController {
 
     @PostMapping("/route-suggestions")
     @Operation(summary = "Suggest a stop order without saving anything",
-            description = "Serves priorities from high to low and reduces straight-line distance within each one.")
+            description = "Serves priorities from high to low and avoids late arrivals, then reduces distance, within each one.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Order suggested"),
             @ApiResponse(responseCode = "400", description = "Invalid request"),
             @ApiResponse(responseCode = "404", description = "Delivery not found")
     })
-    RouteSuggestion suggestOrder(@Valid @RequestBody RouteSuggestionRequest request) {
+    RouteSuggestion suggestOrder(@Valid @RequestBody RouteStopsRequest request) {
         return service.suggestOrder(request.deliveryIds());
     }
 
@@ -121,21 +122,21 @@ public class RoutePlanController {
             @NotNull UUID driverId,
             @NotNull UUID vehicleId,
             @NotNull LocalDate plannedDate,
-            @NotEmpty List<@NotNull UUID> deliveryIds
+            @NotEmpty @Size(max = 50) List<@NotNull UUID> deliveryIds
     ) {
     }
 
-    public record RouteSuggestionRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> deliveryIds) {
+    public record RouteStopsRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> deliveryIds) {
     }
 
     public record RoutePlanResponse(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,
-                                    List<UUID> deliveryIds, RoutePlanStatus status, Instant createdAt,
-                                    Instant updatedAt, Long version) {
+                                    List<UUID> deliveryIds, List<PlannedStop> stops, Double distanceKm,
+                                    RoutePlanStatus status, Instant createdAt, Instant updatedAt, Long version) {
 
         static RoutePlanResponse from(RoutePlan plan) {
             return new RoutePlanResponse(plan.getId(), plan.getDriverId(), plan.getVehicleId(),
-                    plan.getPlannedDate(), plan.getDeliveryIds(), plan.getStatus(), plan.getCreatedAt(),
-                    plan.getUpdatedAt(), plan.getVersion());
+                    plan.getPlannedDate(), plan.getDeliveryIds(), plan.getStops(), plan.getDistanceKm(),
+                    plan.getStatus(), plan.getCreatedAt(), plan.getUpdatedAt(), plan.getVersion());
         }
     }
 }

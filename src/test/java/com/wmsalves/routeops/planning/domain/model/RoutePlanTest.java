@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -68,7 +69,8 @@ class RoutePlanTest {
     }
 
     private RoutePlan plan(List<UUID> deliveryIds) {
-        return RoutePlan.create(UUID.randomUUID(), UUID.randomUUID(), LocalDate.parse("2026-11-05"), deliveryIds,
+        return RoutePlan.create(UUID.randomUUID(), UUID.randomUUID(), LocalDate.parse("2026-11-05"),
+                deliveryIds.stream().map(id -> new PlannedStop(id, LocalTime.of(9, 0))).toList(), 12.5,
                 Clock.systemUTC());
     }
 }

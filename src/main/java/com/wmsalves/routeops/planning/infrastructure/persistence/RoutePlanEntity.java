@@ -39,9 +39,11 @@ class RoutePlanEntity {
     @ElementCollection
     @CollectionTable(name = "route_plan_stops", joinColumns = @JoinColumn(name = "route_plan_id"))
     @OrderColumn(name = "stop_order")
-    @Column(name = "delivery_id", nullable = false)
     @BatchSize(size = 100)
-    List<UUID> deliveryIds = new ArrayList<>();
+    List<RoutePlanStop> stops = new ArrayList<>();
+
+    @Column(name = "distance_km")
+    Double distanceKm;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

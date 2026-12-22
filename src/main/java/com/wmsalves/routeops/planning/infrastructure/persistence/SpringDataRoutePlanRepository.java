@@ -17,7 +17,7 @@ interface SpringDataRoutePlanRepository extends JpaRepository<RoutePlanEntity, U
     List<RoutePlanEntity> findByPlannedDateOrderByCreatedAt(LocalDate plannedDate);
 
     @Query("""
-            select deliveryId from RoutePlanEntity plan join plan.deliveryIds deliveryId
+            select stop.deliveryId from RoutePlanEntity plan join plan.stops stop
             where plan.driverId = :driverId
             and plan.status <> com.wmsalves.routeops.planning.domain.model.RoutePlanStatus.CANCELLED
             """)

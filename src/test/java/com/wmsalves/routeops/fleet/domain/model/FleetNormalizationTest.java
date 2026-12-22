@@ -11,7 +11,7 @@ class FleetNormalizationTest {
 
     @Test
     void shouldTreatPlateFormatsAsTheSamePlate() {
-        assertThat(Vehicle.create(" abc-1d23 ", "Fiorino", Clock.systemUTC()).getPlate()).isEqualTo("ABC1D23");
+        assertThat(Vehicle.create(" abc-1d23 ", "Fiorino", 650, Clock.systemUTC()).getPlate()).isEqualTo("ABC1D23");
     }
 
     @Test

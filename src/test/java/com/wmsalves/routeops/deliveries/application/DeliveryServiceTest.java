@@ -5,6 +5,7 @@ import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableExce
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
+import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +18,9 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,8 +52,8 @@ class DeliveryServiceTest {
 
         Delivery updated = service.update(ID, updateCommand(3L));
 
-        assertThat(updated.getDescription()).isEqualTo("Updated supplies");
-        assertThat(updated.getPriority()).isEqualTo(DeliveryPriority.LOW);
+        assertThat(updated.getDetails().description()).isEqualTo("Updated supplies");
+        assertThat(updated.getDetails().priority()).isEqualTo(DeliveryPriority.LOW);
         assertThat(repository.saveCount).isEqualTo(1);
     }
 
@@ -132,17 +135,31 @@ class DeliveryServiceTest {
         assertThat(service.plan(ID).getStatus()).isEqualTo(DeliveryStatus.PLANNED);
     }
 
+    @Test
+    void shouldReturnDeliveriesInTheRequestedOrder() {
+        Delivery other = Delivery.create(details("Other", DeliveryPriority.LOW), CLOCK);
+        repository.store(deliveryAt(DeliveryStatus.CREATED, 0L));
+        repository.store(other);
+
+        assertThat(service.getAll(List.of(other.getId(), ID)).stream().map(Delivery::getId).toList())
+                .containsExactly(other.getId(), ID);
+        assertThatThrownBy(() -> service.getAll(List.of(UUID.randomUUID())))
+                .isInstanceOf(DeliveryNotFoundException.class);
+    }
+
     private static Delivery deliveryAt(DeliveryStatus status, long version) {
         Instant now = CLOCK.instant();
-        return Delivery.reconstitute(ID, "Medical supplies", "1 Pickup Street", new BigDecimal("-23.550520"),
-                new BigDecimal("-46.633308"), "2 Delivery Avenue", new BigDecimal("-22.906847"),
-                new BigDecimal("-43.172897"), DeliveryPriority.HIGH, status, now, now, version);
+        return Delivery.reconstitute(ID, details("Medical supplies", DeliveryPriority.HIGH), status, now, now,
+                version);
     }
 
     private static UpdateDeliveryCommand updateCommand(long expectedVersion) {
-        return new UpdateDeliveryCommand("Updated supplies", "3 New Pickup Street", new BigDecimal("-23.000000"),
-                new BigDecimal("-46.000000"), "4 New Delivery Avenue", new BigDecimal("-22.000000"),
-                new BigDecimal("-43.000000"), DeliveryPriority.LOW, expectedVersion);
+        return new UpdateDeliveryCommand(details("Updated supplies", DeliveryPriority.LOW), expectedVersion);
+    }
+
+    private static DeliveryDetails details(String description, DeliveryPriority priority) {
+        return new DeliveryDetails(description, "2 Delivery Avenue", new BigDecimal("-19.920000"),
+                new BigDecimal("-43.922000"), priority, 120, LocalTime.of(8, 0), LocalTime.of(11, 0));
     }
 
     private static final class FakeDeliveryRepository implements DeliveryRepository {
@@ -165,6 +182,11 @@ class DeliveryServiceTest {
         @Override
         public Optional<Delivery> findById(UUID id) {
             return Optional.ofNullable(deliveries.get(id));
+        }
+
+        @Override
+        public List<Delivery> findAllById(Collection<UUID> ids) {
+            return deliveries.values().stream().filter(delivery -> ids.contains(delivery.getId())).toList();
         }
 
         @Override

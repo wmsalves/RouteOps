@@ -5,5 +5,10 @@ public enum DeliveryStatus {
     PLANNED,
     IN_TRANSIT,
     DELIVERED,
-    CANCELLED
+    CANCELLED;
+
+    /** Uma entrega encerrada não impede a conclusão do plano dela. */
+    public boolean isFinished() {
+        return this == DELIVERED || this == CANCELLED;
+    }
 }

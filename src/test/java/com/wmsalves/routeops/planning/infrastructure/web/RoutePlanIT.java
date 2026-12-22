@@ -306,9 +306,9 @@ class RoutePlanIT {
 
     @Test
     void shouldSuggestAShorterOrderWithoutChangingAnything() throws Exception {
-        String near = createDeliveryAt("-23.10", "HIGH");
-        String middle = createDeliveryAt("-23.50", "HIGH");
-        String far = createDeliveryAt("-23.90", "HIGH");
+        String near = createDeliveryAt("-19.93", "HIGH");
+        String middle = createDeliveryAt("-19.90", "HIGH");
+        String far = createDeliveryAt("-19.87", "HIGH");
 
         suggest(far, near, middle)
                 .andExpect(status().isOk())
@@ -335,8 +335,8 @@ class RoutePlanIT {
 
     @Test
     void shouldPutHigherPrioritiesFirstInTheSuggestion() throws Exception {
-        String low = createDeliveryAt("-23.10", "LOW");
-        String high = createDeliveryAt("-23.90", "HIGH");
+        String low = createDeliveryAt("-19.93", "LOW");
+        String high = createDeliveryAt("-19.87", "HIGH");
 
         suggest(low, high)
                 .andExpect(status().isOk())
@@ -372,6 +372,17 @@ class RoutePlanIT {
         createPlan(driverId, createDelivery()).andExpect(status().isCreated());
     }
 
+    @Test
+    void shouldRejectAnOverloadedVehicle() throws Exception {
+        String delivery = createDelivery();
+
+        createPlan(driverId, delivery, createDelivery(), createDelivery())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The load of 300 kg exceeds the vehicle capacity of 250 kg"));
+        perform(get("/api/v1/deliveries/{id}", delivery), operatorToken)
+                .andExpect(jsonPath("$.status").value("CREATED"));
+    }
+
     private ResultActions suggest(String... deliveryIds) throws Exception {
         String idList = deliveryIds.length == 0 ? "[]" : "[\"" + String.join("\",\"", deliveryIds) + "\"]";
         return perform(post("/api/v1/route-plans/route-suggestions")
@@ -385,13 +396,11 @@ class RoutePlanIT {
                 .content("""
                         {
                           "description": "Delivery at %1$s",
-                          "pickupAddress": "Pickup at %1$s",
-                          "pickupLatitude": %1$s,
-                          "pickupLongitude": -46.60,
                           "deliveryAddress": "Dropoff at %1$s",
                           "deliveryLatitude": %1$s,
-                          "deliveryLongitude": -46.61,
-                          "priority": "%2$s"
+                          "deliveryLongitude": -44.01,
+                          "priority": "%2$s",
+                          "weightKg": 100
                         }
                         """.formatted(latitude, priority)), operatorToken)
                 .andExpect(status().isCreated())
@@ -456,7 +465,7 @@ class RoutePlanIT {
     private MockHttpServletRequestBuilder vehicleRequest(String plate) {
         return post("/api/v1/vehicles")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plate\":\"%s\",\"model\":\"Fiat Fiorino\"}".formatted(plate));
+                .content("{\"plate\":\"%s\",\"model\":\"Fiat Fiorino\",\"capacityKg\":250}".formatted(plate));
     }
 
     private String createDriver(String userId, String license) throws Exception {
@@ -479,13 +488,11 @@ class RoutePlanIT {
                 .content("""
                         {
                           "description": "Medical supplies",
-                          "pickupAddress": "1 Pickup Street, Sao Paulo",
-                          "pickupLatitude": -23.550520,
-                          "pickupLongitude": -46.633308,
-                          "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
-                          "deliveryLatitude": -22.906847,
-                          "deliveryLongitude": -43.172897,
-                          "priority": "HIGH"
+                          "deliveryAddress": "2 Delivery Avenue, Belo Horizonte",
+                          "deliveryLatitude": -19.920000,
+                          "deliveryLongitude": -43.922000,
+                          "priority": "HIGH",
+                          "weightKg": 100
                         }
                         """), operatorToken)
                 .andExpect(status().isCreated())

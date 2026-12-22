@@ -1,105 +1,86 @@
 package com.wmsalves.routeops.planning.domain.model;
 
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
+import com.wmsalves.routeops.planning.domain.model.RouteSchedule.Progress;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * Sugere a ordem de atendimento das entregas, sendo cada entrega coletada e concluída antes da próxima.
- * As prioridades são atendidas em faixas (alta, normal, baixa) e a distância é reduzida dentro de cada faixa.
+ * Sugere a ordem de atendimento de uma rota que sai carregada do centro de distribuição.
+ * As prioridades são atendidas em faixas (alta, normal, baixa). Dentro de cada faixa, evitar atrasos pesa mais do
+ * que encurtar o caminho.
  *
- * <p>É uma heurística (vizinho mais próximo seguido de 2-opt): não garante a menor distância possível.
- * As distâncias são em linha reta, e não pelas ruas, então servem para comparar ordens, não para estimar trajetos.
+ * <p>É uma heurística (vizinho mais próximo, seguido de inversões e mudanças de posição): não garante a menor
+ * distância possível. As distâncias são estimadas pela linha reta, então servem para comparar ordens.
  */
 public final class RouteOptimizer {
 
-    private static final double EARTH_RADIUS_KM = 6371.0;
     private static final List<DeliveryPriority> PRIORITY_ORDER =
             List.of(DeliveryPriority.HIGH, DeliveryPriority.NORMAL, DeliveryPriority.LOW);
+
+    /** Quilômetros que valem um minuto de atraso: alto o bastante para nenhuma economia compensar um atraso. */
+    private static final double LATE_MINUTE_COST_KM = 1_000;
 
     private RouteOptimizer() {
     }
 
-    public record Point(double latitude, double longitude) {
-    }
-
-    public record Stop(UUID deliveryId, Point pickup, Point dropoff, DeliveryPriority priority) {
-    }
-
-    public static List<Stop> optimize(List<Stop> stops) {
-        List<Stop> route = new ArrayList<>();
+    public static List<RouteStop> optimize(List<RouteStop> stops, RoutingProfile profile) {
+        List<RouteStop> route = new ArrayList<>();
+        Progress progress = Progress.start(profile);
         for (DeliveryPriority priority : PRIORITY_ORDER) {
-            List<Stop> tier = stops.stream().filter(stop -> stop.priority() == priority).toList();
-            if (!tier.isEmpty()) {
-                route.addAll(bestOrder(tier, route.isEmpty() ? null : route.getLast().dropoff()));
+            List<RouteStop> tier = stops.stream().filter(stop -> stop.priority() == priority).toList();
+            for (RouteStop stop : bestOrder(tier, progress, profile)) {
+                route.add(stop);
+                progress = progress.advance(stop, profile);
             }
         }
         return route;
     }
 
-    public static double distanceKm(List<Stop> stops) {
-        return distanceKm(stops, null);
-    }
-
-    /** Compara a ordem recebida com a do vizinho mais próximo, assim a sugestão nunca piora a ordem dentro da faixa. */
-    private static List<Stop> bestOrder(List<Stop> tier, Point origin) {
-        List<List<Stop>> candidates = new ArrayList<>();
-        candidates.add(improve(tier, origin));
-        if (origin != null) {
-            candidates.add(improve(nearestNeighbor(tier, origin), origin));
-        } else {
-            tier.stream()
-                    .map(start -> improve(nearestNeighborFrom(start, tier), null))
-                    .min(Comparator.comparingDouble(order -> distanceKm(order, null)))
-                    .ifPresent(candidates::add);
-        }
-        return candidates.stream()
-                .min(Comparator.comparingDouble(order -> distanceKm(order, origin)))
+    /** Parte também da ordem recebida, assim a sugestão nunca é pior do que ela dentro da faixa. */
+    private static List<RouteStop> bestOrder(List<RouteStop> tier, Progress start, RoutingProfile profile) {
+        List<RouteStop> byDeadline = tier.stream().sorted(Comparator.comparing(RouteStop::windowEnd)).toList();
+        return List.of(tier, nearestNeighbor(tier, start.position()), byDeadline).stream()
+                .map(candidate -> improve(candidate, start, profile))
+                .min(Comparator.comparingDouble(order -> cost(order, start, profile)))
                 .orElseThrow();
     }
 
-    private static List<Stop> nearestNeighborFrom(Stop start, List<Stop> tier) {
-        List<Stop> others = new ArrayList<>(tier);
-        others.remove(start);
-        List<Stop> order = new ArrayList<>();
-        order.add(start);
-        order.addAll(nearestNeighbor(others, start.dropoff()));
-        return order;
-    }
-
-    private static List<Stop> nearestNeighbor(List<Stop> stops, Point origin) {
-        List<Stop> remaining = new ArrayList<>(stops);
-        List<Stop> order = new ArrayList<>();
-        Point current = origin;
+    private static List<RouteStop> nearestNeighbor(List<RouteStop> stops, GeoPoint origin) {
+        List<RouteStop> remaining = new ArrayList<>(stops);
+        List<RouteStop> order = new ArrayList<>();
+        GeoPoint current = origin;
         while (!remaining.isEmpty()) {
-            Point from = current;
-            Stop next = remaining.stream()
-                    .min(Comparator.comparingDouble(stop -> haversineKm(from, stop.pickup())))
+            GeoPoint from = current;
+            RouteStop next = remaining.stream()
+                    .min(Comparator.comparingDouble(stop -> from.distanceKmTo(stop.location())))
                     .orElseThrow();
             remaining.remove(next);
             order.add(next);
-            current = next.dropoff();
+            current = next.location();
         }
         return order;
     }
 
-    /** 2-opt: inverte trechos enquanto isso encurtar o caminho, recalculando-o porque a ida e a volta diferem. */
-    private static List<Stop> improve(List<Stop> initial, Point origin) {
-        List<Stop> best = new ArrayList<>(initial);
-        double bestDistance = distanceKm(best, origin);
+    /** Inverte trechos (2-opt) e muda paradas de posição enquanto isso reduzir o custo. */
+    private static List<RouteStop> improve(List<RouteStop> initial, Progress start, RoutingProfile profile) {
+        List<RouteStop> best = new ArrayList<>(initial);
+        double bestCost = cost(best, start, profile);
         boolean improved = true;
         while (improved) {
             improved = false;
-            for (int start = 0; start < best.size() - 1; start++) {
-                for (int end = start + 1; end < best.size(); end++) {
-                    List<Stop> candidate = reversed(best, start, end);
-                    double distance = distanceKm(candidate, origin);
-                    if (distance < bestDistance - 1e-9) {
+            for (int from = 0; from < best.size(); from++) {
+                for (int to = 0; to < best.size(); to++) {
+                    if (from == to) {
+                        continue;
+                    }
+                    List<RouteStop> candidate = from < to ? reversed(best, from, to) : moved(best, from, to);
+                    double candidateCost = cost(candidate, start, profile);
+                    if (candidateCost < bestCost - 1e-9) {
                         best = candidate;
-                        bestDistance = distance;
+                        bestCost = candidateCost;
                         improved = true;
                     }
                 }
@@ -108,33 +89,25 @@ public final class RouteOptimizer {
         return best;
     }
 
-    private static List<Stop> reversed(List<Stop> order, int start, int end) {
-        List<Stop> result = new ArrayList<>(order);
+    private static List<RouteStop> reversed(List<RouteStop> order, int start, int end) {
+        List<RouteStop> result = new ArrayList<>(order);
         for (int index = start; index <= end; index++) {
             result.set(index, order.get(end - (index - start)));
         }
         return result;
     }
 
-    private static double distanceKm(List<Stop> stops, Point origin) {
-        double total = 0;
-        Point current = origin;
-        for (Stop stop : stops) {
-            if (current != null) {
-                total += haversineKm(current, stop.pickup());
-            }
-            total += haversineKm(stop.pickup(), stop.dropoff());
-            current = stop.dropoff();
-        }
-        return total;
+    private static List<RouteStop> moved(List<RouteStop> order, int from, int to) {
+        List<RouteStop> result = new ArrayList<>(order);
+        result.add(to, result.remove(from));
+        return result;
     }
 
-    private static double haversineKm(Point from, Point to) {
-        double latitudeDelta = Math.toRadians(to.latitude() - from.latitude());
-        double longitudeDelta = Math.toRadians(to.longitude() - from.longitude());
-        double a = Math.pow(Math.sin(latitudeDelta / 2), 2)
-                + Math.cos(Math.toRadians(from.latitude())) * Math.cos(Math.toRadians(to.latitude()))
-                * Math.pow(Math.sin(longitudeDelta / 2), 2);
-        return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+    private static double cost(List<RouteStop> order, Progress start, RoutingProfile profile) {
+        Progress progress = start;
+        for (RouteStop stop : order) {
+            progress = progress.advance(stop, profile);
+        }
+        return progress.km() + progress.lateMinutes() * LATE_MINUTE_COST_KM;
     }
 }

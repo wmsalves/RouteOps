@@ -77,7 +77,7 @@ public class DeliveryController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Replace the details of a delivery that has not started transit")
+    @Operation(summary = "Replace the details of a delivery that is not in a route plan yet")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Delivery updated"),
             @ApiResponse(responseCode = "400", description = "Invalid request"),

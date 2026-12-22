@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.deliveries.infrastructure.persistence;
 
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
+import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
 
 final class DeliveryPersistenceMapper {
 
@@ -8,16 +9,17 @@ final class DeliveryPersistenceMapper {
     }
 
     static DeliveryEntity toEntity(Delivery delivery) {
+        DeliveryDetails details = delivery.getDetails();
         DeliveryEntity entity = new DeliveryEntity();
         entity.id = delivery.getId();
-        entity.description = delivery.getDescription();
-        entity.pickupAddress = delivery.getPickupAddress();
-        entity.pickupLatitude = delivery.getPickupLatitude();
-        entity.pickupLongitude = delivery.getPickupLongitude();
-        entity.deliveryAddress = delivery.getDeliveryAddress();
-        entity.deliveryLatitude = delivery.getDeliveryLatitude();
-        entity.deliveryLongitude = delivery.getDeliveryLongitude();
-        entity.priority = delivery.getPriority();
+        entity.description = details.description();
+        entity.deliveryAddress = details.address();
+        entity.deliveryLatitude = details.latitude();
+        entity.deliveryLongitude = details.longitude();
+        entity.priority = details.priority();
+        entity.weightKg = details.weightKg();
+        entity.windowStart = details.windowStart();
+        entity.windowEnd = details.windowEnd();
         entity.status = delivery.getStatus();
         entity.createdAt = delivery.getCreatedAt();
         entity.updatedAt = delivery.getUpdatedAt();
@@ -26,9 +28,10 @@ final class DeliveryPersistenceMapper {
     }
 
     static Delivery toDomain(DeliveryEntity entity) {
-        return Delivery.reconstitute(entity.id, entity.description, entity.pickupAddress,
-                entity.pickupLatitude, entity.pickupLongitude, entity.deliveryAddress,
-                entity.deliveryLatitude, entity.deliveryLongitude, entity.priority, entity.status,
-                entity.createdAt, entity.updatedAt, entity.version);
+        DeliveryDetails details = new DeliveryDetails(entity.description, entity.deliveryAddress,
+                entity.deliveryLatitude, entity.deliveryLongitude, entity.priority, entity.weightKg,
+                entity.windowStart, entity.windowEnd);
+        return Delivery.reconstitute(entity.id, details, entity.status, entity.createdAt, entity.updatedAt,
+                entity.version);
     }
 }

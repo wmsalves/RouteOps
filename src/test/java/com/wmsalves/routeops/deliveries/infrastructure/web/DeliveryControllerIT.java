@@ -110,7 +110,7 @@ class DeliveryControllerIT {
                 .andExpect(header().string("Content-Type", "application/problem+json"))
                 .andExpect(jsonPath("$.title").value("Request validation failed"))
                 .andExpect(jsonPath("$.errors.description").exists())
-                .andExpect(jsonPath("$.errors.pickupAddress").exists());
+                .andExpect(jsonPath("$.errors.deliveryAddress").exists());
     }
 
     @Test
@@ -166,14 +166,13 @@ class DeliveryControllerIT {
     }
 
     @Test
-    void shouldRejectUpdateOnceInTransit() throws Exception {
+    void shouldRejectUpdateOnceInAPlan() throws Exception {
         String id = JsonTestHelper.stringValue(createDelivery(), "id");
         plan(id);
-        advance(id, "IN_TRANSIT");
 
         mockMvc.perform(put("/api/v1/deliveries/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(updateBody(2)))
+                        .content(updateBody(1)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Delivery not editable"));
     }
@@ -242,6 +241,20 @@ class DeliveryControllerIT {
                 .andExpect(jsonPath("$.paths['/api/v1/deliveries']").exists());
     }
 
+    @Test
+    void shouldKeepTheDeliveryWindowAsInformedAndRejectAnInvertedOne() throws Exception {
+        mockMvc.perform(get("/api/v1/deliveries/{id}", JsonTestHelper.stringValue(createDelivery(), "id")))
+                .andExpect(jsonPath("$.windowStart").value("08:00:00"))
+                .andExpect(jsonPath("$.windowEnd").value("18:00:00"));
+
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+        mockMvc.perform(put("/api/v1/deliveries/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(0).replace("\"version\"",
+                                "\"windowStart\": \"12:00\", \"windowEnd\": \"09:00\", \"version\"")))
+                .andExpect(status().isBadRequest());
+    }
+
     /** Pela API, só um plano de rota planeja uma entrega. */
     private void plan(String id) {
         deliveryService.plan(UUID.fromString(id));
@@ -258,13 +271,11 @@ class DeliveryControllerIT {
         return """
                 {
                   "description": "Updated supplies",
-                  "pickupAddress": "3 New Pickup Street, Sao Paulo",
-                  "pickupLatitude": -23.000000,
-                  "pickupLongitude": -46.000000,
-                  "deliveryAddress": "4 New Delivery Avenue, Rio de Janeiro",
-                  "deliveryLatitude": -22.000000,
-                  "deliveryLongitude": -43.000000,
+                  "deliveryAddress": "4 New Delivery Avenue, Belo Horizonte",
+                  "deliveryLatitude": -19.920000,
+                  "deliveryLongitude": -43.922000,
                   "priority": "LOW",
+                  "weightKg": 120,
                   "version": %d
                 }
                 """.formatted(version);
@@ -276,13 +287,11 @@ class DeliveryControllerIT {
                         .content("""
                                 {
                                   "description": "Medical supplies",
-                                  "pickupAddress": "1 Pickup Street, Sao Paulo",
-                                  "pickupLatitude": -23.550520,
-                                  "pickupLongitude": -46.633308,
-                                  "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
-                                  "deliveryLatitude": -22.906847,
-                                  "deliveryLongitude": -43.172897,
-                                  "priority": "HIGH"
+                                  "deliveryAddress": "2 Delivery Avenue, Belo Horizonte",
+                                  "deliveryLatitude": -19.920000,
+                                  "deliveryLongitude": -43.922000,
+                                  "priority": "HIGH",
+                                  "weightKg": 120
                                 }
                                 """))
                 .andExpect(status().isCreated())

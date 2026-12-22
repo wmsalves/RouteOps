@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.planning.infrastructure.persistence;
 
 import com.wmsalves.routeops.planning.application.RoutePlanRepository;
+import com.wmsalves.routeops.planning.domain.model.PlannedStop;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Repository
 class PostgresRoutePlanRepository implements RoutePlanRepository {
@@ -29,7 +31,10 @@ class PostgresRoutePlanRepository implements RoutePlanRepository {
         entity.driverId = plan.getDriverId();
         entity.vehicleId = plan.getVehicleId();
         entity.plannedDate = plan.getPlannedDate();
-        entity.deliveryIds = new ArrayList<>(plan.getDeliveryIds());
+        entity.stops = plan.getStops().stream()
+                .map(stop -> new RoutePlanStop(stop.deliveryId(), stop.plannedArrival()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        entity.distanceKm = plan.getDistanceKm();
         entity.status = plan.getStatus();
         entity.createdAt = plan.getCreatedAt();
         entity.updatedAt = plan.getUpdatedAt();
@@ -65,6 +70,7 @@ class PostgresRoutePlanRepository implements RoutePlanRepository {
 
     private static RoutePlan toDomain(RoutePlanEntity entity) {
         return RoutePlan.reconstitute(entity.id, entity.driverId, entity.vehicleId, entity.plannedDate,
-                entity.deliveryIds, entity.status, entity.createdAt, entity.updatedAt, entity.version);
+                entity.stops.stream().map(stop -> new PlannedStop(stop.deliveryId(), stop.plannedArrival())).toList(),
+                entity.distanceKm, entity.status, entity.createdAt, entity.updatedAt, entity.version);
     }
 }

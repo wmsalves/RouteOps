@@ -20,7 +20,7 @@ com.wmsalves.routeops
 │       └── web             # REST controller and API DTOs
 ├── identity                # Users, login, JWT issuing, and access rules (same layers)
 ├── fleet                   # Drivers and vehicles (same layers)
-├── planning                # Route plans that assign deliveries (same layers)
+├── planning                # Route plans, schedule, and optimizer (same layers)
 └── shared.infrastructure   # Cross-cutting configuration and error handling
 ```
 
@@ -166,8 +166,8 @@ All dates are represented in UTC using ISO 8601.
 | `POST`  | `/api/v1/deliveries`                | Create a delivery                                        | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |
-| `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` or `PLANNED` delivery | `ADMIN`, `OPERATOR`           |
-| `PATCH` | `/api/v1/deliveries/{id}/status`    | Advance to a valid status                                | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` delivery              | `ADMIN`, `OPERATOR`           |
+| `PATCH` | `/api/v1/deliveries/{id}/status`    | Move to `IN_TRANSIT` or `DELIVERED`                      | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           | `ADMIN`, `OPERATOR`           |
 
 A `DRIVER` only reaches deliveries and route plans assigned to them; any other ID answers `404`, so drivers cannot discover what else exists.
@@ -185,7 +185,9 @@ A route plan assigns deliveries to a driver and a vehicle for a date. The order 
 }
 ```
 
-Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one active plan, and a driver or vehicle has at most one open plan per date.
+Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one active plan.
+
+A plan is refused with `409 Conflict` when the load exceeds the vehicle capacity, when a delivery would arrive after its window ends, or when the driver or the vehicle already has an open plan on that date. The response includes the predicted distance and the arrival time of each stop, which are stored with the plan.
 
 Plans follow this lifecycle:
 
@@ -201,19 +203,26 @@ PLANNED → IN_PROGRESS → COMPLETED
 
 Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `409 Conflict`.
 
-### Suggesting a stop order
+### Schedule and stop order
 
-`POST /api/v1/route-plans/route-suggestions` receives up to 50 `deliveryIds` and returns a suggested order with its distance, without saving anything. `ADMIN` and `OPERATOR` can call it, and the web console offers it as **Sugerir ordem** in the plan form.
+Every route leaves the depot already loaded and does not include the return. Arrival times come from the distance, an average speed, a service time per stop, and the delivery windows: a vehicle that arrives early waits for the window to open.
 
-```json
-{
-  "deliveryIds": ["9c4e7b21-1f3a-4d6c-8e52-6a2c9d0b7f44", "3a2f9c10-5d7b-4e8a-9c31-1b6d4f8a2e33"],
-  "originalDistanceKm": 742.3,
-  "suggestedDistanceKm": 518.9
-}
-```
+For up to 50 `deliveryIds` in the body, one endpoint calculates without saving anything:
 
-Deliveries are served one at a time, from pickup to dropoff. High priorities come first, then normal, then low, and distance is reduced within each priority, so a suggestion can be longer than the original order when priorities require it. The search is a heuristic (nearest neighbor, then 2-opt), so it does not guarantee the shortest order. Distances are straight lines, not road distances, and there is no vehicle capacity, time window, or starting depot yet.
+- `POST /api/v1/route-plans/route-suggestions` returns a suggested order with the distance of both orders.
+
+The suggestion serves high priorities first, then normal, then low. Within each priority, avoiding late arrivals matters more than shortening the route, so a suggestion can be longer than the original order. The search is a heuristic (nearest neighbor and earliest deadline, improved by reversing and moving stops), so it does not guarantee the best order.
+
+The planning settings are environment variables:
+
+| Variable                                             | Default                          | Meaning                                       |
+| ---------------------------------------------------- | -------------------------------- | --------------------------------------------- |
+| `DEPOT_NAME`, `DEPOT_LATITUDE`, `DEPOT_LONGITUDE`    | `CD Contagem`, -19.9530, -44.0150 | Where routes start                           |
+| `PLANNING_DEPARTURE_TIME`                            | `08:00`                          | When routes start                             |
+| `PLANNING_AVERAGE_SPEED_KMH`                         | `25`                             | Average speed between stops                   |
+| `PLANNING_ROAD_FACTOR`                               | `1.3`                            | Multiplies the straight line                  |
+| `PLANNING_SERVICE_TIME`                              | `PT10M`                          | Time spent at each stop                       |
+| `PLANNING_TIME_ZONE`                                 | `America/Sao_Paulo`              | Defines "today" and which stops are late      |
 
 The list endpoint also accepts optional `status` and `priority` filters, for example `?status=PLANNED&priority=HIGH`.
 
@@ -222,15 +231,17 @@ Example creation request:
 ```json
 {
   "description": "Medical supplies",
-  "pickupAddress": "1 Pickup Street, Sao Paulo",
-  "pickupLatitude": -23.55052,
-  "pickupLongitude": -46.633308,
-  "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
-  "deliveryLatitude": -22.906847,
-  "deliveryLongitude": -43.172897,
-  "priority": "HIGH"
+  "deliveryAddress": "Santa Efigênia, Belo Horizonte",
+  "deliveryLatitude": -19.92,
+  "deliveryLongitude": -43.922,
+  "priority": "HIGH",
+  "weightKg": 120,
+  "windowStart": "08:00",
+  "windowEnd": "11:00"
 }
 ```
+
+The window is optional and defaults to 08:00–18:00, in the local time of the operation.
 
 Example status request:
 
@@ -240,15 +251,13 @@ Example status request:
 }
 ```
 
-Only a route plan moves a delivery to `PLANNED`; asking for it directly answers `409 Conflict`. The allowed progression is:
+The allowed progression is:
 
 ```text
 CREATED → PLANNED → IN_TRANSIT → DELIVERED
-       ↘            ↘
-         CANCELLED   CANCELLED
 ```
 
-Cancellation is also valid directly from `CREATED`. `DELIVERED` and `CANCELLED` are terminal.
+`CREATED`, `PLANNED`, and `IN_TRANSIT` can also become `CANCELLED`. `DELIVERED` and `CANCELLED` are terminal. Only a route plan moves a delivery to `PLANNED`; asking for it directly answers `409 Conflict`.
 
 ### Concurrency
 
@@ -267,7 +276,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - Database constraints duplicate critical enum and coordinate invariants as a final integrity boundary.
 - Results are ordered by `createdAt` descending. Page numbers below zero become zero; page sizes are clamped to `1..100`.
 - Cancellation has an explicit action endpoint because it is a domain command, not resource deletion.
-- Delivery details are editable only before transit starts; afterwards an address change would contradict what is already happening on the road.
+- Delivery details are editable only until the delivery joins a plan, because weight, address, and window were used to validate the load and calculate the schedule.
 - Creating a plan locks the driver and vehicle rows, always in that order, so two simultaneous requests cannot book the same schedule. A partial unique index would also work in PostgreSQL, but the H2 database of the dev profile does not support it.
 - Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
 - JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.
@@ -277,8 +286,8 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Use road distances from a routing provider and add planning constraints: vehicle capacity, time windows, and a starting depot.
-2. Add refresh tokens and token revocation.
-3. Add observability, idempotency, and richer operational metrics.
-4. Introduce Kafka or Redis only when concrete throughput and integration requirements justify them.
-5. Add cloud infrastructure and deployment environments after the API boundaries stabilize.
+1. Use road distances and paths from a routing provider, and search addresses instead of clicking on the map.
+2. Publish a demonstration environment and add proof of delivery, live tracking, and a public tracking link.
+3. Add refresh tokens and token revocation.
+4. Add observability, idempotency, and richer operational metrics.
+5. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.

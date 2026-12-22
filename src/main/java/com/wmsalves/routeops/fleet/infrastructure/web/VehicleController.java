@@ -6,7 +6,10 @@ import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +39,7 @@ public class VehicleController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Register a vehicle")
     VehicleResponse create(@Valid @RequestBody CreateVehicleRequest request) {
-        return VehicleResponse.from(service.create(request.plate(), request.model()));
+        return VehicleResponse.from(service.create(request.plate(), request.model(), request.capacityKg()));
     }
 
     @GetMapping
@@ -54,14 +57,16 @@ public class VehicleController {
 
     public record CreateVehicleRequest(
             @NotBlank @Size(max = 10) String plate,
-            @NotBlank @Size(max = 100) String model
+            @NotBlank @Size(max = 100) String model,
+            @NotNull @Positive @Max(50_000) Integer capacityKg
     ) {
     }
 
-    public record VehicleResponse(UUID id, String plate, String model, Instant createdAt) {
+    public record VehicleResponse(UUID id, String plate, String model, int capacityKg, Instant createdAt) {
 
         static VehicleResponse from(Vehicle vehicle) {
-            return new VehicleResponse(vehicle.getId(), vehicle.getPlate(), vehicle.getModel(), vehicle.getCreatedAt());
+            return new VehicleResponse(vehicle.getId(), vehicle.getPlate(), vehicle.getModel(),
+                    vehicle.getCapacityKg(), vehicle.getCreatedAt());
         }
     }
 }

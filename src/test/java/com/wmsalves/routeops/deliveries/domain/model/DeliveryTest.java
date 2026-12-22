@@ -1,12 +1,14 @@
 package com.wmsalves.routeops.deliveries.domain.model;
 
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
+import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryDetailsException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,30 +70,33 @@ class DeliveryTest {
     }
 
     @Test
-    void shouldUpdateDetailsBeforeTransit() {
+    void shouldUpdateDetailsWhileWaitingForAPlan() {
         Delivery delivery = newDelivery();
-        delivery.changeStatus(DeliveryStatus.PLANNED, INITIAL_CLOCK);
 
         updateDetails(delivery);
 
-        assertThat(delivery.getDescription()).isEqualTo("Updated supplies");
-        assertThat(delivery.getPickupAddress()).isEqualTo("3 New Pickup Street");
-        assertThat(delivery.getDeliveryAddress()).isEqualTo("4 New Delivery Avenue");
-        assertThat(delivery.getPriority()).isEqualTo(DeliveryPriority.LOW);
-        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PLANNED);
+        assertThat(delivery.getDetails().description()).isEqualTo("Updated supplies");
+        assertThat(delivery.getDetails().weightKg()).isEqualTo(30);
+        assertThat(delivery.getDetails().windowEnd()).isEqualTo(LocalTime.of(12, 0));
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.CREATED);
         assertThat(delivery.getUpdatedAt()).isEqualTo(LATER_CLOCK.instant());
     }
 
     @Test
-    void shouldRejectDetailUpdatesOnceInTransit() {
+    void shouldRejectDetailUpdatesOnceInAPlan() {
         Delivery delivery = newDelivery();
         delivery.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
-        delivery.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
 
         assertThatThrownBy(() -> updateDetails(delivery))
                 .isInstanceOf(DeliveryNotEditableException.class)
-                .hasMessage("Delivery details cannot be changed while its status is IN_TRANSIT");
-        assertThat(delivery.getDescription()).isEqualTo("Medical supplies");
+                .hasMessage("Delivery details cannot be changed while its status is PLANNED");
+        assertThat(delivery.getDetails().description()).isEqualTo("Medical supplies");
+    }
+
+    @Test
+    void shouldRejectInvalidWeightAndWindow() {
+        assertThatThrownBy(() -> details(0, 8, 11)).isInstanceOf(InvalidDeliveryDetailsException.class);
+        assertThatThrownBy(() -> details(10, 11, 11)).isInstanceOf(InvalidDeliveryDetailsException.class);
     }
 
     @Test
@@ -114,15 +119,20 @@ class DeliveryTest {
                 .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
     }
 
+    private static DeliveryDetails details(int weightKg, int windowStartHour, int windowEndHour) {
+        return new DeliveryDetails("Medical supplies", "2 Delivery Avenue", BigDecimal.ZERO, BigDecimal.ZERO,
+                DeliveryPriority.HIGH, weightKg, LocalTime.of(windowStartHour, 0), LocalTime.of(windowEndHour, 0));
+    }
+
     private void updateDetails(Delivery delivery) {
-        delivery.updateDetails("Updated supplies", "3 New Pickup Street", new BigDecimal("-23.000000"),
-                new BigDecimal("-46.000000"), "4 New Delivery Avenue", new BigDecimal("-22.000000"),
-                new BigDecimal("-43.000000"), DeliveryPriority.LOW, LATER_CLOCK);
+        delivery.updateDetails(new DeliveryDetails("Updated supplies", "4 New Delivery Avenue",
+                new BigDecimal("-19.900000"), new BigDecimal("-43.900000"), DeliveryPriority.LOW, 30,
+                LocalTime.of(9, 0), LocalTime.of(12, 0)), LATER_CLOCK);
     }
 
     private Delivery newDelivery() {
-        return Delivery.create("Medical supplies", "1 Pickup Street", new BigDecimal("-23.550520"),
-                new BigDecimal("-46.633308"), "2 Delivery Avenue", new BigDecimal("-22.906847"),
-                new BigDecimal("-43.172897"), DeliveryPriority.HIGH, INITIAL_CLOCK);
+        return Delivery.create(new DeliveryDetails("Medical supplies", "2 Delivery Avenue",
+                new BigDecimal("-19.920000"), new BigDecimal("-43.922000"), DeliveryPriority.HIGH, 120,
+                LocalTime.of(8, 0), LocalTime.of(11, 0)), INITIAL_CLOCK);
     }
 }

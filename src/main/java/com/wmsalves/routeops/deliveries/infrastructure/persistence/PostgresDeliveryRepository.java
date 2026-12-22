@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +36,11 @@ class PostgresDeliveryRepository implements DeliveryRepository {
     @Override
     public Optional<Delivery> findById(UUID id) {
         return repository.findById(id).map(DeliveryPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public List<Delivery> findAllById(Collection<UUID> ids) {
+        return repository.findAllById(ids).stream().map(DeliveryPersistenceMapper::toDomain).toList();
     }
 
     @Override

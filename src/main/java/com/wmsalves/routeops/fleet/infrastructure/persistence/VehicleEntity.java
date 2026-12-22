@@ -21,6 +21,9 @@ class VehicleEntity {
     @Column(nullable = false, length = 100)
     String model;
 
+    @Column(name = "capacity_kg", nullable = false)
+    int capacityKg;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     Instant createdAt;
 

@@ -3,17 +3,22 @@ package com.wmsalves.routeops.planning.application;
 import com.wmsalves.routeops.deliveries.application.DeliveryAccess;
 import com.wmsalves.routeops.deliveries.application.DeliveryService;
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
+import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.fleet.application.DriverService;
 import com.wmsalves.routeops.fleet.application.VehicleService;
 import com.wmsalves.routeops.fleet.domain.model.Driver;
+import com.wmsalves.routeops.fleet.domain.model.Vehicle;
 import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
+import com.wmsalves.routeops.planning.domain.model.GeoPoint;
+import com.wmsalves.routeops.planning.domain.model.PlannedStop;
 import com.wmsalves.routeops.planning.domain.model.RouteOptimizer;
-import com.wmsalves.routeops.planning.domain.model.RouteOptimizer.Point;
-import com.wmsalves.routeops.planning.domain.model.RouteOptimizer.Stop;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
+import com.wmsalves.routeops.planning.domain.model.RouteSchedule;
+import com.wmsalves.routeops.planning.domain.model.RouteStop;
+import com.wmsalves.routeops.planning.domain.model.RoutingProfile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -32,35 +37,41 @@ public class RoutePlanService {
     private final DriverService driverService;
     private final VehicleService vehicleService;
     private final DeliveryService deliveryService;
+    private final RoutingProfile profile;
     private final Clock clock;
 
     public RoutePlanService(RoutePlanRepository repository, DriverService driverService,
-                            VehicleService vehicleService, DeliveryService deliveryService, Clock clock) {
+                            VehicleService vehicleService, DeliveryService deliveryService,
+                            PlanningSettings settings, Clock clock) {
         this.repository = repository;
         this.driverService = driverService;
         this.vehicleService = vehicleService;
         this.deliveryService = deliveryService;
+        this.profile = settings.routingProfile();
         this.clock = clock;
     }
 
     /** Apenas calcula a sugestão: nada é salvo, e o operador decide se usa a ordem ao criar o plano. */
     @Transactional(readOnly = true)
     public RouteSuggestion suggestOrder(List<UUID> deliveryIds) {
+        List<RouteStop> stops = stopsOf(deliveryIds);
+        List<RouteStop> suggested = RouteOptimizer.optimize(stops, profile);
+        return new RouteSuggestion(suggested.stream().map(RouteStop::deliveryId).toList(),
+                RouteSchedule.of(stops, profile).distanceKm(), RouteSchedule.of(suggested, profile).distanceKm());
+    }
+
+    private List<RouteStop> stopsOf(List<UUID> deliveryIds) {
         if (new HashSet<>(deliveryIds).size() != deliveryIds.size()) {
             throw new InvalidRoutePlanException("A delivery can appear only once in a route");
         }
-        List<Stop> stops = deliveryIds.stream().map(this::toStop).toList();
-        List<Stop> suggested = RouteOptimizer.optimize(stops);
-        return new RouteSuggestion(suggested.stream().map(Stop::deliveryId).toList(),
-                RouteOptimizer.distanceKm(stops), RouteOptimizer.distanceKm(suggested));
+        return deliveryService.getAll(deliveryIds).stream().map(RoutePlanService::toStop).toList();
     }
 
-    private Stop toStop(UUID deliveryId) {
-        Delivery delivery = deliveryService.get(deliveryId, DeliveryAccess.unrestricted());
-        return new Stop(deliveryId,
-                new Point(delivery.getPickupLatitude().doubleValue(), delivery.getPickupLongitude().doubleValue()),
-                new Point(delivery.getDeliveryLatitude().doubleValue(), delivery.getDeliveryLongitude().doubleValue()),
-                delivery.getPriority());
+    private static RouteStop toStop(Delivery delivery) {
+        DeliveryDetails details = delivery.getDetails();
+        return new RouteStop(delivery.getId(),
+                new GeoPoint(details.latitude().doubleValue(), details.longitude().doubleValue()),
+                details.priority(), details.weightKg(), details.windowStart(), details.windowEnd());
     }
 
     /**
@@ -70,10 +81,17 @@ public class RoutePlanService {
     @Transactional
     public RoutePlan create(CreateRoutePlanCommand command) {
         driverService.getForPlanning(command.driverId());
-        vehicleService.getForPlanning(command.vehicleId());
+        Vehicle vehicle = vehicleService.getForPlanning(command.vehicleId());
         ensureAvailable(command);
+
+        List<RouteStop> stops = stopsOf(command.deliveryIds());
+        RouteSchedule schedule = RouteSchedule.of(stops, profile);
+        ensureFits(stops, schedule, vehicle);
+
         RoutePlan plan = RoutePlan.create(command.driverId(), command.vehicleId(), command.plannedDate(),
-                command.deliveryIds(), clock);
+                schedule.arrivals().stream()
+                        .map(arrival -> new PlannedStop(arrival.stop().deliveryId(), arrival.time())).toList(),
+                schedule.distanceKm(), clock);
         plan.getDeliveryIds().forEach(deliveryService::plan);
         return repository.save(plan);
     }
@@ -87,6 +105,17 @@ public class RoutePlanService {
         }
         if (openPlans.stream().anyMatch(plan -> plan.getVehicleId().equals(command.vehicleId()))) {
             throw new RoutePlanConflictException("The vehicle already has an open route plan on this date");
+        }
+    }
+
+    private static void ensureFits(List<RouteStop> stops, RouteSchedule schedule, Vehicle vehicle) {
+        int loadKg = stops.stream().mapToInt(RouteStop::weightKg).sum();
+        if (loadKg > vehicle.getCapacityKg()) {
+            throw new RoutePlanConflictException("The load of %d kg exceeds the vehicle capacity of %d kg"
+                    .formatted(loadKg, vehicle.getCapacityKg()));
+        }
+        if (schedule.hasLateArrival()) {
+            throw new RoutePlanConflictException("At least one delivery would arrive after its window ends");
         }
     }
 
@@ -107,7 +136,7 @@ public class RoutePlanService {
         RoutePlan plan = get(id, driverUserId);
         boolean allFinished = plan.getDeliveryIds().stream()
                 .map(this::statusOf)
-                .allMatch(status -> status == DeliveryStatus.DELIVERED || status == DeliveryStatus.CANCELLED);
+                .allMatch(DeliveryStatus::isFinished);
         if (!allFinished) {
             throw new RoutePlanConflictException("Every delivery must be delivered or cancelled to complete the plan");
         }
@@ -122,7 +151,7 @@ public class RoutePlanService {
         plan.cancel(clock);
         boolean anyStarted = plan.getDeliveryIds().stream()
                 .map(this::statusOf)
-                .anyMatch(status -> status == DeliveryStatus.IN_TRANSIT || status == DeliveryStatus.DELIVERED);
+                .anyMatch(status -> status != DeliveryStatus.PLANNED && status != DeliveryStatus.CANCELLED);
         if (anyStarted) {
             throw new RoutePlanConflictException("A plan with deliveries already in transit cannot be cancelled");
         }

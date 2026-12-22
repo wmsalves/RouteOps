@@ -15,6 +15,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # Grava LocalTime como está; sem isto, o fuso acima deslocaria os horários em uma JVM fora de UTC.
+        type:
+          java_time_use_direct_jdbc: true
   jackson:
     time-zone: UTC
   mvc:
@@ -22,6 +25,18 @@ spring:
       enabled: true
 
 routeops:
+  planning:
+    # Fuso usado para saber o dia e a hora da operação; os horários das rotas são locais.
+    time-zone: ${PLANNING_TIME_ZONE:America/Sao_Paulo}
+    depot:
+      name: ${DEPOT_NAME:CD Contagem}
+      latitude: ${DEPOT_LATITUDE:-19.9530}
+      longitude: ${DEPOT_LONGITUDE:-44.0150}
+    departure-time: ${PLANNING_DEPARTURE_TIME:08:00}
+    average-speed-kmh: ${PLANNING_AVERAGE_SPEED_KMH:25}
+    # Aproxima a distância pelas ruas a partir da linha reta.
+    road-factor: ${PLANNING_ROAD_FACTOR:1.3}
+    service-time: ${PLANNING_SERVICE_TIME:PT10M}
   security:
     jwt:
       secret: ${JWT_SECRET:}

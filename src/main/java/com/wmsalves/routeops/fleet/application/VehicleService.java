@@ -23,8 +23,8 @@ public class VehicleService {
     }
 
     @Transactional
-    public Vehicle create(String plate, String model) {
-        Vehicle vehicle = Vehicle.create(plate, model, clock);
+    public Vehicle create(String plate, String model, int capacityKg) {
+        Vehicle vehicle = Vehicle.create(plate, model, capacityKg, clock);
         if (repository.existsByPlate(vehicle.getPlate())) {
             throw new VehicleAlreadyRegisteredException(vehicle.getPlate());
         }

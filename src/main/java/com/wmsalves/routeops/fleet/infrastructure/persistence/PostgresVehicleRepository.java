@@ -26,6 +26,7 @@ class PostgresVehicleRepository implements VehicleRepository {
         entity.id = vehicle.getId();
         entity.plate = vehicle.getPlate();
         entity.model = vehicle.getModel();
+        entity.capacityKg = vehicle.getCapacityKg();
         entity.createdAt = vehicle.getCreatedAt();
         try {
             return toDomain(repository.saveAndFlush(entity));
@@ -55,6 +56,6 @@ class PostgresVehicleRepository implements VehicleRepository {
     }
 
     private static Vehicle toDomain(VehicleEntity entity) {
-        return Vehicle.reconstitute(entity.id, entity.plate, entity.model, entity.createdAt);
+        return Vehicle.reconstitute(entity.id, entity.plate, entity.model, entity.capacityKg, entity.createdAt);
     }
 }

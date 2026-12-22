@@ -12,6 +12,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.UUID;
 
 @Entity
@@ -23,15 +24,6 @@ class DeliveryEntity {
 
     @Column(nullable = false, length = 255)
     String description;
-
-    @Column(name = "pickup_address", nullable = false, length = 500)
-    String pickupAddress;
-
-    @Column(name = "pickup_latitude", nullable = false, precision = 9, scale = 6)
-    BigDecimal pickupLatitude;
-
-    @Column(name = "pickup_longitude", nullable = false, precision = 9, scale = 6)
-    BigDecimal pickupLongitude;
 
     @Column(name = "delivery_address", nullable = false, length = 500)
     String deliveryAddress;
@@ -45,6 +37,15 @@ class DeliveryEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     DeliveryPriority priority;
+
+    @Column(name = "weight_kg", nullable = false)
+    int weightKg;
+
+    @Column(name = "window_start", nullable = false)
+    LocalTime windowStart;
+
+    @Column(name = "window_end", nullable = false)
+    LocalTime windowEnd;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

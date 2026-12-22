@@ -337,13 +337,11 @@ class AuthenticationIT {
         return """
                 {
                   "description": "Medical supplies",
-                  "pickupAddress": "1 Pickup Street, Sao Paulo",
-                  "pickupLatitude": -23.550520,
-                  "pickupLongitude": -46.633308,
                   "deliveryAddress": "2 Delivery Avenue, Rio de Janeiro",
                   "deliveryLatitude": -22.906847,
                   "deliveryLongitude": -43.172897,
-                  "priority": "HIGH"
+                  "priority": "HIGH",
+                  "weightKg": 100
                 }
                 """;
     }

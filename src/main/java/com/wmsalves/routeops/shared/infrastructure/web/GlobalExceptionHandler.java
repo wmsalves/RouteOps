@@ -4,6 +4,7 @@ import com.wmsalves.routeops.deliveries.domain.exception.DeliveryActionNotAllowe
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
+import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryDetailsException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
 import com.wmsalves.routeops.fleet.domain.exception.DriverAlreadyRegisteredException;
 import com.wmsalves.routeops.fleet.domain.exception.DriverNotFoundException;
@@ -102,7 +103,8 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Route plan conflict", exception.getMessage(), request);
     }
 
-    @ExceptionHandler({InvalidDriverUserException.class, InvalidRoutePlanException.class})
+    @ExceptionHandler({InvalidDriverUserException.class, InvalidRoutePlanException.class,
+            InvalidDeliveryDetailsException.class})
     ResponseEntity<ProblemDetail> handleInvalidReference(RuntimeException exception, HttpServletRequest request) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage(), request);
     }
