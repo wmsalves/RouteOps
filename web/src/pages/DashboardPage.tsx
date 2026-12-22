@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { DailyOverview, RouteOverview } from '../api/types';
+import { Card, ProgressTrack, RowText } from '../components/Card';
 import { ErrorMessage, useAction } from '../components/common';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { RouteDialog } from '../components/RouteDialog';
 import { VehicleImage } from '../components/VehicleImage';
 import { failureReasonLabels, formatLongDate, formatTime } from '../labels';
@@ -59,17 +60,6 @@ export function DashboardPage() {
   );
 }
 
-function Card({ icon, title, aside, className = '', children }: {
-  icon: IconName; title: string; aside?: ReactNode; className?: string; children: ReactNode;
-}) {
-  return (
-    <section className={`card ${className}`} aria-label={title}>
-      <header><span className="tile"><Icon name={icon} /></span><h2>{title}</h2>{aside}</header>
-      {children}
-    </section>
-  );
-}
-
 function sumOf(day: DailyOverview, count: (route: RouteOverview) => number): number {
   return day.routes.reduce((sum, route) => sum + count(route), 0);
 }
@@ -77,19 +67,12 @@ function sumOf(day: DailyOverview, count: (route: RouteOverview) => number): num
 function Operation({ day, onOpen }: { day: DailyOverview; onOpen: (planId: string) => void }) {
   const stops = sumOf(day, (route) => route.stops.length);
   const delivered = sumOf(day, deliveredCount);
-  const percent = stops === 0 ? 0 : Math.round((delivered / stops) * 100);
   return (
     <Card icon="routes" title="Operação de hoje" className="operation" aside={<span className="pill">{formatLongDate(day.date)}</span>}>
       <Suspense fallback={<div className="route-map day-map" />}><DayMap routes={day.routes} onOpen={onOpen} /></Suspense>
       <div className="block">
         <div className="line"><h3>Entregas concluídas</h3><span className="muted small">{delivered} de {stops}</span></div>
-        <div className="day-progress">
-          <div className="track" aria-hidden="true">
-            <div className="track-fill" style={{ width: `${percent}%` }} />
-            <span className="track-knob" style={{ left: `${percent}%` }}><Icon name="vehicles" size={16} /></span>
-          </div>
-          <strong className="figure">{percent}%</strong>
-        </div>
+        <ProgressTrack done={delivered} total={stops} />
       </div>
     </Card>
   );
@@ -106,15 +89,6 @@ function Today({ day }: { day: DailyOverview }) {
       <Link className="row" to="/planejar"><RowText icon="waiting" title="Entregas sem rota">Aguardando planejamento</RowText>
         <strong className="figure">{day.waitingDeliveries}</strong></Link>
     </Card>
-  );
-}
-
-function RowText({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
-  return (
-    <>
-      <span className={`tile tile-${icon}`}><Icon name={icon} /></span>
-      <span className="row-text"><strong>{title}</strong><span className="muted small">{children}</span></span>
-    </>
   );
 }
 
