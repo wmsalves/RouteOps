@@ -14,6 +14,8 @@ public interface DriverRepository {
 
     Optional<Driver> findById(UUID id);
 
+    Optional<Driver> findByIdForUpdate(UUID id);
+
     Optional<Driver> findByUserId(UUID userId);
 
     boolean existsByUserIdOrLicenseNumber(UUID userId, String licenseNumber);

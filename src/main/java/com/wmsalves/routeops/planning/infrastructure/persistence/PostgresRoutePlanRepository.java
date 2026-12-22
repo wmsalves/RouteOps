@@ -6,7 +6,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -48,6 +50,12 @@ class PostgresRoutePlanRepository implements RoutePlanRepository {
     @Override
     public Page<RoutePlan> findByDriverId(UUID driverId, Pageable pageable) {
         return repository.findByDriverId(driverId, pageable).map(PostgresRoutePlanRepository::toDomain);
+    }
+
+    @Override
+    public List<RoutePlan> findByPlannedDate(LocalDate plannedDate) {
+        return repository.findByPlannedDateOrderByCreatedAt(plannedDate).stream()
+                .map(PostgresRoutePlanRepository::toDomain).toList();
     }
 
     @Override

@@ -47,6 +47,12 @@ public class DriverService {
         return repository.findById(id).orElseThrow(() -> new DriverNotFoundException(id));
     }
 
+    /** Segura o motorista até o fim da transação, para dois planos não o reservarem ao mesmo tempo. */
+    @Transactional
+    public Driver getForPlanning(UUID id) {
+        return repository.findByIdForUpdate(id).orElseThrow(() -> new DriverNotFoundException(id));
+    }
+
     @Transactional(readOnly = true)
     public Optional<Driver> findByUserId(UUID userId) {
         return repository.findByUserId(userId);

@@ -14,6 +14,8 @@ public interface VehicleRepository {
 
     Optional<Vehicle> findById(UUID id);
 
+    Optional<Vehicle> findByIdForUpdate(UUID id);
+
     boolean existsByPlate(String normalizedPlate);
 
     Page<Vehicle> findAll(Pageable pageable);

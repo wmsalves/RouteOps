@@ -185,7 +185,7 @@ A route plan assigns deliveries to a driver and a vehicle for a date. The order 
 }
 ```
 
-Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one active plan.
+Creating a plan moves its deliveries from `CREATED` to `PLANNED` in one transaction: if any delivery cannot be planned, nothing changes. A delivery belongs to at most one active plan, and a driver or vehicle has at most one open plan per date.
 
 Plans follow this lifecycle:
 
@@ -268,6 +268,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - Results are ordered by `createdAt` descending. Page numbers below zero become zero; page sizes are clamped to `1..100`.
 - Cancellation has an explicit action endpoint because it is a domain command, not resource deletion.
 - Delivery details are editable only before transit starts; afterwards an address change would contradict what is already happening on the road.
+- Creating a plan locks the driver and vehicle rows, always in that order, so two simultaneous requests cannot book the same schedule. A partial unique index would also work in PostgreSQL, but the H2 database of the dev profile does not support it.
 - Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
 - JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.
 - `JWT_SECRET` has no default, so a deployment that forgets it fails at startup instead of signing tokens with a publicly known key.

@@ -36,6 +36,12 @@ public class VehicleService {
         return repository.findById(id).orElseThrow(() -> new VehicleNotFoundException(id));
     }
 
+    /** Segura o veículo até o fim da transação, para dois planos não o reservarem ao mesmo tempo. */
+    @Transactional
+    public Vehicle getForPlanning(UUID id) {
+        return repository.findByIdForUpdate(id).orElseThrow(() -> new VehicleNotFoundException(id));
+    }
+
     @Transactional(readOnly = true)
     public Page<Vehicle> list(Pageable pageable) {
         return repository.findAll(pageable);

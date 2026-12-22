@@ -51,6 +51,11 @@ class PostgresDriverRepository implements DriverRepository {
     }
 
     @Override
+    public Optional<Driver> findByIdForUpdate(UUID id) {
+        return repository.findForUpdateById(id).map(PostgresDriverRepository::toDomain);
+    }
+
+    @Override
     public Page<Driver> findAll(Pageable pageable) {
         return repository.findAll(pageable).map(PostgresDriverRepository::toDomain);
     }

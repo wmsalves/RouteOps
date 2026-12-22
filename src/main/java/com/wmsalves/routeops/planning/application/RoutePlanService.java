@@ -63,15 +63,31 @@ public class RoutePlanService {
                 delivery.getPriority());
     }
 
-    /** Roda em uma única transação: se uma entrega não puder ser planejada, nenhuma muda de status. */
+    /**
+     * Roda em uma única transação: se uma entrega não puder ser planejada, nenhuma muda de status. O motorista e o
+     * veículo ficam bloqueados, sempre nessa ordem, para duas criações simultâneas não reservarem a mesma agenda.
+     */
     @Transactional
     public RoutePlan create(CreateRoutePlanCommand command) {
-        driverService.get(command.driverId());
-        vehicleService.get(command.vehicleId());
+        driverService.getForPlanning(command.driverId());
+        vehicleService.getForPlanning(command.vehicleId());
+        ensureAvailable(command);
         RoutePlan plan = RoutePlan.create(command.driverId(), command.vehicleId(), command.plannedDate(),
                 command.deliveryIds(), clock);
         plan.getDeliveryIds().forEach(deliveryService::plan);
         return repository.save(plan);
+    }
+
+    private void ensureAvailable(CreateRoutePlanCommand command) {
+        List<RoutePlan> openPlans = repository.findByPlannedDate(command.plannedDate()).stream()
+                .filter(plan -> plan.getStatus().isOpen())
+                .toList();
+        if (openPlans.stream().anyMatch(plan -> plan.getDriverId().equals(command.driverId()))) {
+            throw new RoutePlanConflictException("The driver already has an open route plan on this date");
+        }
+        if (openPlans.stream().anyMatch(plan -> plan.getVehicleId().equals(command.vehicleId()))) {
+            throw new RoutePlanConflictException("The vehicle already has an open route plan on this date");
+        }
     }
 
     /** Coloca em trânsito as entregas ainda planejadas; as que o motorista já avançou ficam como estão. */

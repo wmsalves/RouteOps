@@ -62,6 +62,7 @@ class RoutePlanIT {
     private String driverId;
     private String otherDriverId;
     private String vehicleId;
+    private String otherVehicleId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -74,6 +75,7 @@ class RoutePlanIT {
         driverId = createDriver(userId("driver@example.com"), "LICENSE-1");
         otherDriverId = createDriver(userId("other@example.com"), "LICENSE-2");
         vehicleId = createVehicle("ABC-1D23");
+        otherVehicleId = createVehicle("XYZ-9K87");
     }
 
     @Test
@@ -292,8 +294,8 @@ class RoutePlanIT {
                 .andExpect(jsonPath("$.title").value("Route plan conflict"));
 
         String delivery = createDelivery();
-        String advanced = planIdOf(createPlan(driverId, delivery));
-        advance(delivery, driverToken).andExpect(status().isOk());
+        String advanced = planIdOf(createPlan(otherDriverId, delivery));
+        advance(delivery, otherDriverToken).andExpect(status().isOk());
         perform(post("/api/v1/route-plans/{id}/cancel", advanced), operatorToken)
                 .andExpect(status().isConflict());
         perform(get("/api/v1/route-plans/{id}", advanced), operatorToken)
@@ -355,6 +357,21 @@ class RoutePlanIT {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void shouldNotBookADriverOrVehicleTwiceOnTheSameDate() throws Exception {
+        String planId = planIdOf(createPlan(driverId, createDelivery()));
+
+        createPlanWith(driverId, otherVehicleId, createDelivery())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The driver already has an open route plan on this date"));
+        createPlanWith(otherDriverId, vehicleId, createDelivery())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The vehicle already has an open route plan on this date"));
+
+        perform(post("/api/v1/route-plans/{id}/cancel", planId), operatorToken).andExpect(status().isOk());
+        createPlan(driverId, createDelivery()).andExpect(status().isCreated());
+    }
+
     private ResultActions suggest(String... deliveryIds) throws Exception {
         String idList = deliveryIds.length == 0 ? "[]" : "[\"" + String.join("\",\"", deliveryIds) + "\"]";
         return perform(post("/api/v1/route-plans/route-suggestions")
@@ -397,13 +414,19 @@ class RoutePlanIT {
                 .content("{\"status\":\"IN_TRANSIT\"}"), token);
     }
 
+    /** Cada motorista usa o próprio veículo, já que nenhum dos dois pode ter dois planos abertos no mesmo dia. */
     private ResultActions createPlan(String planDriverId, String... deliveryIds) throws Exception {
+        return createPlanWith(planDriverId, planDriverId.equals(otherDriverId) ? otherVehicleId : vehicleId, deliveryIds);
+    }
+
+    private ResultActions createPlanWith(String planDriverId, String planVehicleId, String... deliveryIds)
+            throws Exception {
         String ids = String.join("\",\"", deliveryIds);
         String idList = deliveryIds.length == 0 ? "[]" : "[\"" + ids + "\"]";
         return perform(post("/api/v1/route-plans")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"driverId\":\"%s\",\"vehicleId\":\"%s\",\"plannedDate\":\"2026-11-05\",\"deliveryIds\":%s}"
-                        .formatted(planDriverId, vehicleId, idList)), operatorToken);
+                        .formatted(planDriverId, planVehicleId, idList)), operatorToken);
     }
 
     private String createUser(String email, Role role) {
