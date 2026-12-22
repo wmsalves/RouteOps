@@ -114,6 +114,7 @@ jobs:
         run: |
           docker rm --force routeops
           docker run --detach --name routeops --network host --memory 512m --memory-swap 512m --cpus 0.1 \
+            --env JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1 \
             --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" routeops
           start=$SECONDS
           until curl --silent --fail --max-time 5 --output /dev/null http://localhost:10000/actuator/health/readiness; do
