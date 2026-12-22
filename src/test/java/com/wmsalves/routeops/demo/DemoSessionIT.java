@@ -73,6 +73,17 @@ class DemoSessionIT {
     }
 
     @Test
+    void visitorFollowsADeliveryWithoutSigningIn() throws Exception {
+        String body = mockMvc.perform(post("/api/v1/demo/tracking")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(get("/api/v1/tracking/{code}", JsonPath.<String>read(body, "$.code")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.date").exists())
+                .andExpect(jsonPath("$.finishedAt").isEmpty());
+    }
+
+    @Test
     void rejectsAnyOtherRole() throws Exception {
         requestSession("{\"role\":\"ADMIN\"}").andExpect(status().isBadRequest());
         requestSession("{}").andExpect(status().isBadRequest());

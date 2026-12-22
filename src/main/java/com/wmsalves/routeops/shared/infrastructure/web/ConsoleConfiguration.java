@@ -1,7 +1,11 @@
 package com.wmsalves.routeops.shared.infrastructure.web;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -12,10 +16,26 @@ import java.time.Duration;
 @Configuration
 class ConsoleConfiguration implements WebMvcConfigurer {
 
+    private static final String TRACKING_PAGE = "/rastreio/{code}";
+
+    /** O endereço da página dá acesso à entrega: não pode ir para um buscador nem para outro site. */
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                response.setHeader("X-Robots-Tag", "noindex, nofollow");
+                response.setHeader("Referrer-Policy", "no-referrer");
+                return true;
+            }
+        }).addPathPatterns(TRACKING_PAGE, "/api/v1/tracking/*");
+    }
+
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
         // As telas, como /painel, só existem no navegador; recarregar uma delas precisa devolver o console.
         registry.addViewController("/{screen:[a-z]+}").setViewName("forward:/index.html");
+        registry.addViewController(TRACKING_PAGE).setViewName("forward:/index.html");
     }
 
     @Override

@@ -22,6 +22,7 @@ import com.wmsalves.routeops.identity.domain.exception.WrongCurrentPasswordExcep
 import com.wmsalves.routeops.planning.domain.exception.InvalidRoutePlanException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanConflictException;
 import com.wmsalves.routeops.planning.domain.exception.RoutePlanNotFoundException;
+import com.wmsalves.routeops.tracking.application.TrackingLinkNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -54,6 +55,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<ProblemDetail> handleNotFound(DeliveryNotFoundException exception,
                                                   HttpServletRequest request) {
         return problem(HttpStatus.NOT_FOUND, "Delivery not found", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(TrackingLinkNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleTrackingLinkNotFound(TrackingLinkNotFoundException exception,
+                                                              HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "Tracking link not found", exception.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidDeliveryStatusTransitionException.class)

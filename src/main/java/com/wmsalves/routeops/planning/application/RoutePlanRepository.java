@@ -22,6 +22,9 @@ public interface RoutePlanRepository {
 
     List<RoutePlan> findByPlannedDate(LocalDate plannedDate);
 
+    /** O plano não cancelado em que a entrega está; ela nunca está em dois. */
+    Optional<RoutePlan> findActiveByDeliveryId(UUID deliveryId);
+
     /** Considera apenas planos não cancelados: um cancelamento retira o acesso do motorista. */
     Set<UUID> findActiveDeliveryIdsByDriverId(UUID driverId);
 }

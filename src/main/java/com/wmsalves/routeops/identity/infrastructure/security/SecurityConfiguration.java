@@ -43,7 +43,9 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         // Fora do perfil demo só a consulta existe, e ela responde que não é uma demonstração.
-                        .requestMatchers("/api/v1/demo", "/api/v1/demo/sessions").permitAll()
+                        .requestMatchers("/api/v1/demo", "/api/v1/demo/sessions", "/api/v1/demo/tracking").permitAll()
+                        // O código do link é a credencial.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tracking/*").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/v1/users/me/**").authenticated()
@@ -61,7 +63,7 @@ class SecurityConfiguration {
                         .requestMatchers("/api/v1/route-plans/**").hasAnyRole(BACK_OFFICE_ROLES)
                         .requestMatchers("/api/**", "/actuator/**").authenticated()
                         // O console é público; os dados que ele mostra vêm da API, protegida acima.
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/{screen:[a-z]+}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/{screen:[a-z]+}", "/rastreio/*").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))

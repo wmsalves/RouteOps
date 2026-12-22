@@ -35,7 +35,7 @@ class DemoEnvironment implements ApplicationRunner {
 
     /** Na ordem em que as chaves estrangeiras permitem apagar. Os usuários ficam, para as sessões abertas valerem. */
     private static final List<String> REBUILT_TABLES =
-            List.of("route_plan_stops", "route_plans", "drivers", "vehicles", "deliveries");
+            List.of("tracking_links", "route_plan_stops", "route_plans", "drivers", "vehicles", "deliveries");
 
     private final NamedParameterJdbcTemplate jdbc;
     private final DemoScenario scenario;
