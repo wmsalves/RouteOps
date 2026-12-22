@@ -109,6 +109,23 @@ jobs:
           expect 401 /api/v1/users
           expect 403 /api/v1/users --header "Authorization: Bearer $operator"
           expect 403 /api/v1/users --header "Authorization: Bearer $driver"
+      - name: Measure the startup on a small host
+        # Memória e CPU do plano gratuito do Render, com o banco já criado, como depois de uma pausa.
+        run: |
+          docker rm --force routeops
+          docker run --detach --name routeops --network host --memory 512m --memory-swap 512m --cpus 0.1 \
+            --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" routeops
+          start=$SECONDS
+          until curl --silent --fail --max-time 5 --output /dev/null http://localhost:10000/actuator/health/readiness; do
+            test "$(docker inspect --format '{{.State.Running}}' routeops)" = true
+            test $((SECONDS - start)) -lt 420
+            sleep 1
+          done
+          {
+            echo "### Startup with 512 MB and 0.1 CPU"
+            echo "- Ready in $((SECONDS - start)) seconds"
+            echo "- Memory: $(docker stats --no-stream --format '{{.MemUsage}}' routeops)"
+          } | tee --append "$GITHUB_STEP_SUMMARY"
       - name: Show the application log
         if: failure()
         run: docker logs routeops
