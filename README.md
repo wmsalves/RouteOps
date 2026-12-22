@@ -144,6 +144,8 @@ Then open `http://localhost:8080`. The demo needs an empty database; `--network 
    - `DB_URL`: `jdbc:postgresql://<host>/<database>?sslmode=require`
    - `DB_USERNAME` and `DB_PASSWORD`: the role and its password
 
+The public demo runs at <https://routeops-8lyw.onrender.com>. After a pause without visits, it took 48 seconds to answer again.
+
 Render generates `JWT_SECRET` and deploys each push to `main` after the CI checks pass. The free plan suspends the application after 15 minutes without visits, so the next visitor waits for it to start. That takes about a minute: the build runs the application once and stores what Java learned from it, which cut the startup from 228 to 52 seconds with 512 MB and a tenth of a CPU. CI repeats this measurement and fails above two minutes. The demo there uses the public OSRM and Nominatim servers. If you publish your own, change `OUTBOUND_USER_AGENT` in `render.yaml` to its address, because those servers require each application to identify itself. Do not keep it awake with a monitoring service: the database would never rest, and would use up its free hours before the end of the month.
 
 ## Run tests
@@ -159,7 +161,7 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 
 `web/` holds a React console in Brazilian Portuguese. Screens adapt to the role, while the API remains the authority on permissions and rules.
 
-- **Painel:** today's routes on a time axis, refreshed every 30 seconds, with a list of what needs attention.
+- **Painel:** the day at a glance over an illustrated scene, refreshed every 30 seconds: totals, what needs attention, and one card per route. A card opens the real path on the map and the state of each stop.
 - **Planejar:** choose deliveries in a list or on the map, drag the stops or ask for a suggested order, and see arrivals, distance, and load before creating the route.
 - **Rotas:** start, follow, and finish routes. For drivers this is the home screen, designed for a phone.
 - **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is found by its address or marked with a click on the map.
@@ -173,6 +175,16 @@ npm run dev
 ```
 
 Open <http://localhost:5173>. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
+
+The illustrated scene and the vehicles are original work, modelled in code with [three.js](https://threejs.org), which is only a development dependency. To change them, edit `web/scene/scene.js`, open the page below with the development server running, and save the result in `web/src/assets/scene/`:
+
+| Image               | Address                                                              |
+| ------------------- | -------------------------------------------------------------------- |
+| `scene.webp`        | `/scene/index.html?w=1920&h=1200&view=46&cx=2.7&cz=2.7&n=80`         |
+| `scene-mobile.webp` | `/scene/index.html?w=900&h=920&view=25&cx=1.5&cz=1.5&n=60`           |
+| `van.webp`          | `/scene/index.html?object=van&w=480&h=300&view=4.6&n=60`             |
+| `pickup.webp`       | `/scene/index.html?object=pickup&w=480&h=300&view=4.6&n=60`          |
+| `truck.webp`        | `/scene/index.html?object=truck&w=480&h=300&view=4.9&n=60`           |
 
 Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Solid lines follow the streets; dashed lines are straight, shown while the routing server has no answer.
 
