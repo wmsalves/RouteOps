@@ -147,6 +147,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.95rem; }
 .filters .field { min-width: 180px; }
 .address { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.75rem; }
+.address-notice { grid-column: 1 / -1; margin: 0; }
 .address-matches { display: grid; grid-column: 1 / -1; gap: 0.4rem; justify-items: start; }
 .address-matches button { justify-content: flex-start; height: auto; padding: 0.55rem 0.95rem; font-weight: 500; text-align: left; }
 .location { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 1.2rem; }

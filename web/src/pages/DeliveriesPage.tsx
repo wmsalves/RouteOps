@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
 import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus } from '../api/types';
-import { useSession } from '../auth/AuthContext';
+import { useAuth, useSession } from '../auth/AuthContext';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
 import { deliveryStatusLabels, failureReasonLabels, formatKg, formatTime, priorityLabels } from '../labels';
@@ -225,6 +225,7 @@ function AddressField({ address, onChange, onFound }: {
   onChange: (address: string) => void;
   onFound: (latitude: number, longitude: number) => void;
 }) {
+  const { demo } = useAuth();
   const [matches, setMatches] = useState<AddressMatch[] | null>(null);
   const { error, busy, run } = useAction();
 
@@ -251,6 +252,12 @@ function AddressField({ address, onChange, onFound }: {
       <button type="button" className="outline" disabled={busy || address.trim().length < 3} onClick={() => void search()}>
         {busy ? 'Buscando…' : 'Buscar no mapa'}
       </button>
+      {demo && (
+        <p className="muted small address-notice">
+          A busca envia o texto digitado ao OpenStreetMap, e os outros visitantes veem o que você salvar. Não use
+          endereços de pessoas reais.
+        </p>
+      )}
       <ErrorMessage message={error} />
       {matches && (
         <div className="address-matches" role="status">

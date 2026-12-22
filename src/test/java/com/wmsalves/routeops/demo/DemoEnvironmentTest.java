@@ -15,7 +15,7 @@ class DemoEnvironmentTest {
                 new SecurityProperties.Jwt("x".repeat(32), "issuer", Duration.ofHours(1)),
                 new SecurityProperties.Admin("admin@example.com", "correct-horse-battery"));
 
-        assertThatThrownBy(() -> new DemoEnvironment(null, null, security))
+        assertThatThrownBy(() -> new DemoEnvironment(null, null, security, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ADMIN_EMAIL");
     }
