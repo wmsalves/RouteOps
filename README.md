@@ -20,7 +20,7 @@ com.wmsalves.routeops
 │       └── web             # REST controller and API DTOs
 ├── identity                # Users, login, JWT issuing, and access rules (same layers)
 ├── fleet                   # Drivers and vehicles (same layers)
-├── planning                # Route plans, schedule, and optimizer (same layers)
+├── planning                # Route plans, schedule, optimizer, and daily overview (same layers)
 └── shared.infrastructure   # Cross-cutting configuration and error handling
 ```
 
@@ -164,6 +164,8 @@ All dates are represented in UTC using ISO 8601.
 | `POST`  | `/api/v1/route-plans`               | Create a route plan                                      | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/route-plans`, `/{id}`      | List route plans or retrieve one                         | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/route-plans/{id}/deliveries` | List the deliveries of a plan in stop order            | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `GET`   | `/api/v1/dashboard?date=`           | Routes of a day with the progress of each stop           | `ADMIN`, `OPERATOR`           |
+| `GET`   | `/api/v1/depot`                     | Depot where routes start                                 | Any authenticated user        |
 | `POST`  | `/api/v1/deliveries`                | Create a delivery                                        | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |

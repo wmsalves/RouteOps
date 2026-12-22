@@ -403,7 +403,7 @@ class RoutePlanIT {
     }
 
     @Test
-    void shouldCompleteAPlanWithAFailedDelivery() throws Exception {
+    void shouldCompleteAPlanWithAFailedDeliveryAndShowItOnTheDashboard() throws Exception {
         String delivery = createDelivery();
         String planId = planIdOf(createPlan(driverId, delivery));
         perform(post("/api/v1/route-plans/{id}/start", planId), driverToken).andExpect(status().isOk());
@@ -416,6 +416,13 @@ class RoutePlanIT {
                 .andExpect(status().isOk());
         perform(post("/api/v1/deliveries/{id}/reschedule", delivery), driverToken).andExpect(status().isForbidden());
         perform(post("/api/v1/route-plans/{id}/complete", planId), driverToken).andExpect(status().isOk());
+
+        perform(get("/api/v1/dashboard").param("date", "2026-11-05"), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.routes.length()").value(1))
+                .andExpect(jsonPath("$.routes[0].stops[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.routes[0].stops[0].failureReason").value("REFUSED"));
+        perform(get("/api/v1/dashboard"), driverToken).andExpect(status().isForbidden());
     }
 
     @Test
