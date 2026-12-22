@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -39,12 +40,14 @@ class DeliveryServiceTest {
     private static final UUID DRIVER_USER_ID = UUID.randomUUID();
 
     private FakeDeliveryRepository repository;
+    private final List<Object> events = new ArrayList<>();
     private DeliveryService service;
 
     @BeforeEach
     void setUp() {
         repository = new FakeDeliveryRepository();
-        service = new DeliveryService(repository, userId -> userId.equals(DRIVER_USER_ID) ? Set.of(ID) : Set.of(), CLOCK);
+        service = new DeliveryService(repository, userId -> userId.equals(DRIVER_USER_ID) ? Set.of(ID) : Set.of(),
+                events::add, CLOCK);
     }
 
     @Test
@@ -134,6 +137,7 @@ class DeliveryServiceTest {
                 .isInstanceOf(DeliveryActionNotAllowedException.class);
         assertThat(repository.saveCount).isZero();
         assertThat(service.plan(ID).getStatus()).isEqualTo(DeliveryStatus.PLANNED);
+        assertThat(events).isEmpty();
     }
 
     @Test
@@ -161,6 +165,8 @@ class DeliveryServiceTest {
         assertThat(retry.getStatus()).isEqualTo(DeliveryStatus.CREATED);
         assertThat(service.get(ID, DeliveryAccess.unrestricted()).getRescheduledAs()).isEqualTo(retry.getId());
         assertThat(repository.saveCount).isEqualTo(3);
+        // Reagendar grava de novo a entrega que falhou, mas ela não falhou duas vezes.
+        assertThat(events).hasSize(1).allMatch(DeliveryFinished.class::isInstance);
     }
 
     @Test
