@@ -21,6 +21,7 @@ com.wmsalves.routeops
 ├── identity                # Users, login, JWT issuing, and access rules (same layers)
 ├── fleet                   # Drivers and vehicles (same layers)
 ├── planning                # Route plans, schedule, optimizer, and daily overview (same layers)
+├── demo                    # Fictional data, only in the dev profile
 └── shared.infrastructure   # Cross-cutting configuration and error handling
 ```
 
@@ -59,7 +60,15 @@ The `dev` Maven profile runs the application on an embedded H2 database, with no
 
 On Windows PowerShell, use `./mvnw.cmd spring-boot:run "-Pdev"`.
 
-Data is kept in `.data/`, which Git ignores; delete that folder to start over. The first run creates the administrator `admin@routeops.local` with the password `routeops-dev-password`.
+Data is kept in `.data/`, which Git ignores. The first run creates a fictional day of operation in the Belo Horizonte area, with stops already delivered up to the current time, and these users, all with the password `routeops-dev-password`:
+
+| User                       | Role                             |
+| -------------------------- | -------------------------------- |
+| `admin@routeops.local`     | Administrator                    |
+| `operador@routeops.local`  | Operator                         |
+| `motorista@routeops.local` | Driver with a route for that day |
+
+The routes belong to the day of the first run. To get a fresh day, stop the application and delete `.data/`.
 
 These credentials and the signing secret are public, so use this mode only on your own machine. H2 is left out of the default build, so the application does not start with these settings in a normal deployment. H2 only imitates PostgreSQL, so the CI workflow remains the check against the real database.
 
