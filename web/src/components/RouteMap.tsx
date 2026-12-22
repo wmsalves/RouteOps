@@ -4,7 +4,7 @@ import type { Delivery, Depot, RoutePath } from '../api/types';
 import { routeLine } from '../rules';
 import { depotMarker, streetTiles, textContent } from './streets';
 
-const ROUTE_COLOR = '#1f63c4';
+const ROUTE_COLOR = '#ff6a13';
 
 function stopIcon(position: number | null, urgent: boolean) {
   const size = position === null ? 18 : 32;
