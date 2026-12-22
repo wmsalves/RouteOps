@@ -476,3 +476,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 1. Add request idempotency.
 2. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.
+
+## License
+
+[MIT](LICENSE)

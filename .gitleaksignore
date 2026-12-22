@@ -1,0 +1,5 @@
+# Conferidos um a um: só valores de exemplo e de teste, que nunca deram acesso a nada.
+# Exemplo de resposta no README, com apenas o cabeçalho de um token: {"alg":"HS256"}
+b28c01f3fa2540c64d01725225490dca8a9181c9:README.md:generic-api-key:96
+# Segredo fixo dos testes de integração
+b28c01f3fa2540c64d01725225490dca8a9181c9:src/test/java/com/wmsalves/routeops/identity/infrastructure/web/AuthenticationIT.java:generic-api-key:47
