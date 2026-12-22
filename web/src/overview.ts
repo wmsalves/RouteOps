@@ -60,8 +60,17 @@ export function upcomingArrivals(overview: DailyOverview, limit: number): Arriva
     .slice(0, limit);
 }
 
+function isPending(stop: StopOverview): boolean {
+  return ['transit', 'late', 'planned'].includes(stopState(stop));
+}
+
 export function pendingCount(route: RouteOverview): number {
-  return route.stops.filter((stop) => ['transit', 'late', 'planned'].includes(stopState(stop))).length;
+  return route.stops.filter(isPending).length;
+}
+
+/** Posição da próxima parada, ou -1 quando a rota já foi encerrada. */
+export function nextStopIndex(route: RouteOverview): number {
+  return route.stops.findIndex(isPending);
 }
 
 export type Alert =

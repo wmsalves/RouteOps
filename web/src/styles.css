@@ -200,8 +200,10 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .pill-late, .card > header .pill-late { background: #ffe7cf; color: #8a3a00; }
 
 .operation { display: flex; flex-direction: column; }
-.scene { display: block; width: 100%; height: auto; object-fit: cover; border-radius: 16px; }
-.operation .scene { flex: 1 1 0; min-height: 230px; }
+.operation .day-map { flex: 1 1 0; min-height: 300px; }
+/* Ruas em azul claro, para as rotas serem a única cor forte do mapa. */
+.day-map .leaflet-tile-pane { filter: grayscale(0.85) sepia(0.12) hue-rotate(170deg) brightness(1.05) contrast(0.8); }
+.map-driver span { position: absolute; bottom: 10px; left: 0; padding: 0.15rem 0.55rem; border: 2px solid var(--route); border-radius: 10px; background: #fff; color: var(--text); font-size: 0.82rem; font-weight: 600; white-space: nowrap; box-shadow: 0 3px 10px rgb(20 24 31 / 22%); transform: translateX(-50%); }
 .operation .block { margin-top: 0.6rem; }
 .day-progress { display: flex; align-items: center; gap: 1.1rem; margin-top: 0.5rem; }
 .track { position: relative; display: block; flex: 1; height: 12px; border-radius: 6px; background: var(--hatch); }
@@ -298,10 +300,8 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 
 /* Login */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
-.login form, .login section { width: min(420px, 100%); display: grid; gap: 0.95rem; padding: 0.8rem 0.8rem 1.6rem; }
-.login .panel > :not(.scene) { margin-inline: 1rem; }
-.login .scene { height: 200px; }
-.login .logo { margin-top: 0.4rem; font-size: 1.35rem; }
+.login form, .login section { width: min(420px, 100%); display: grid; gap: 0.95rem; padding: 2rem; }
+.login .logo { font-size: 1.35rem; }
 .login button { min-height: 48px; }
 
 @media (max-width: 1240px) {
@@ -319,7 +319,7 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 @media (max-width: 1180px) {
   .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .operation { grid-column: 1 / -1; }
-  .operation .scene { flex: none; height: 270px; }
+  .operation .day-map { flex: none; height: 380px; }
 }
 @media (max-width: 860px) {
   .topbar { position: relative; padding: 0.8rem 0.85rem 0.4rem; }
@@ -350,7 +350,7 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 }
 @media (max-width: 680px) {
   .dashboard { grid-template-columns: minmax(0, 1fr); }
-  .operation .scene { height: 200px; }
+  .operation .day-map { height: 300px; }
   .operation > header .pill { display: none; }
   .route-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

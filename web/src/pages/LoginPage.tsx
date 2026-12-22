@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, useAction } from '../components/common';
 import { Logo } from '../components/Icon';
-import { Scene } from '../components/Scene';
 
 export function LoginPage() {
   const { demo } = useAuth();
@@ -21,7 +20,6 @@ function DemoLogin() {
 
   return (
     <section className="panel" aria-labelledby="demo-title">
-      <Scene />
       <Logo />
       <h1 id="demo-title">Demonstração</h1>
       <p className="muted">Acompanhe um dia de entregas em Belo Horizonte. Não é preciso criar conta.</p>
@@ -53,7 +51,6 @@ function PasswordLogin() {
 
   return (
     <form className="panel" onSubmit={submit}>
-      <Scene />
       <h1><Logo /></h1>
       <p className="muted">Entre para gerenciar entregas e rotas.</p>
       <Field label="E-mail">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, RouteOverview, StopOverview } from './api/types';
-import { alertsOf, formatDelay, routePulse, upcomingArrivals } from './overview';
+import { alertsOf, formatDelay, nextStopIndex, routePulse, upcomingArrivals } from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -17,6 +17,13 @@ describe('routePulse', () => {
     expect(routePulse({ ...route(stop({ status: 'DELIVERED' }), stop({})), ...running })).toBe('on-time');
     expect(routePulse({ ...route(stop({ status: 'DELIVERED' }), stop({ status: 'FAILED' })), ...running })).toBe('finished');
     expect(routePulse({ ...route(stop({ status: 'PLANNED' })), status: 'PLANNED' })).toBe('waiting');
+  });
+});
+
+describe('nextStopIndex', () => {
+  it('pula as paradas encerradas, mas não as atrasadas', () => {
+    expect(nextStopIndex(route(stop({ status: 'DELIVERED' }), stop({ status: 'FAILED' }), stop({ late: true }), stop({})))).toBe(2);
+    expect(nextStopIndex(route(stop({ status: 'DELIVERED' })))).toBe(-1);
   });
 });
 

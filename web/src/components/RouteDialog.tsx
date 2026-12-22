@@ -7,7 +7,7 @@ import { useAsync } from '../useAsync';
 import { ErrorMessage } from './common';
 import { Icon } from './Icon';
 import { RouteSource } from './RouteSource';
-import { VehicleImage } from './Scene';
+import { VehicleImage } from './VehicleImage';
 
 const RouteMap = lazy(() => import('./RouteMap'));
 

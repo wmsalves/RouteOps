@@ -1,16 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { DailyOverview, RouteOverview } from '../api/types';
 import { ErrorMessage, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
 import { RouteDialog } from '../components/RouteDialog';
-import { Scene, VehicleImage } from '../components/Scene';
+import { VehicleImage } from '../components/VehicleImage';
 import { failureReasonLabels, formatLongDate, formatTime } from '../labels';
 import {
   alertsOf, deliveredCount, formatDelay, pendingCount, routePulse, routePulseLabels, upcomingArrivals, type Alert, type Arrival,
 } from '../overview';
 import { useAsync } from '../useAsync';
+
+const DayMap = lazy(() => import('../components/DayMap'));
 
 const REFRESH_INTERVAL_MS = 30_000;
 const ARRIVALS_SHOWN = 7;
@@ -40,7 +42,7 @@ export function DashboardPage() {
       {!day && overview.loading && <div className="card skeleton" aria-label="Carregando o painel" role="status" />}
       {day && (
         <div className="dashboard">
-          <Operation day={day} />
+          <Operation day={day} onOpen={setOpenPlanId} />
           <div className="dashboard-stack">
             <Today day={day} />
             <Alerts alerts={alertsOf(day)} onOpen={setOpenPlanId} />
@@ -72,13 +74,13 @@ function sumOf(day: DailyOverview, count: (route: RouteOverview) => number): num
   return day.routes.reduce((sum, route) => sum + count(route), 0);
 }
 
-function Operation({ day }: { day: DailyOverview }) {
+function Operation({ day, onOpen }: { day: DailyOverview; onOpen: (planId: string) => void }) {
   const stops = sumOf(day, (route) => route.stops.length);
   const delivered = sumOf(day, deliveredCount);
   const percent = stops === 0 ? 0 : Math.round((delivered / stops) * 100);
   return (
     <Card icon="routes" title="Operação de hoje" className="operation" aside={<span className="pill">{formatLongDate(day.date)}</span>}>
-      <Scene />
+      <Suspense fallback={<div className="route-map day-map" />}><DayMap routes={day.routes} onOpen={onOpen} /></Suspense>
       <div className="block">
         <div className="line"><h3>Entregas concluídas</h3><span className="muted small">{delivered} de {stops}</span></div>
         <div className="day-progress">
