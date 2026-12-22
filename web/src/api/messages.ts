@@ -21,6 +21,7 @@ const translations: [RegExp, string][] = [
   [/^Address search is not configured$/, 'A busca de endereço está desligada neste servidor. Marque o destino no mapa.'],
   [/^Address search is busy/, 'Há muitas buscas ao mesmo tempo. Tente de novo em alguns segundos.'],
   [/^Address search did not respond$/, 'A busca de endereço não respondeu. Tente de novo ou marque o destino no mapa.'],
+  [/^The demonstration reached its limit for today/, 'A demonstração chegou ao limite de hoje. Os dados são refeitos amanhã.'],
   [/^One or more fields are invalid$/, 'Confira os campos'],
 ];
 

@@ -7,6 +7,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -41,6 +42,9 @@ class DemoSessionIT {
     @Autowired
     MockMvc mockMvc;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Test
     void tellsTheConsoleThatThisIsTheDemo() throws Exception {
         mockMvc.perform(get("/api/v1/demo")).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true));
@@ -72,6 +76,32 @@ class DemoSessionIT {
     void rejectsAnyOtherRole() throws Exception {
         requestSession("{\"role\":\"ADMIN\"}").andExpect(status().isBadRequest());
         requestSession("{}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void limitsWhatVisitorsCreateInADay() throws Exception {
+        String authorization = signIn("OPERATOR");
+        createVehicle(authorization, "LIM0A00").andExpect(status().isCreated());
+        jdbc.update("""
+                INSERT INTO vehicles (id, plate, model, capacity_kg, created_at)
+                SELECT gen_random_uuid(), 'LIM' || n, 'Moto', 20, now() FROM generate_series(1, ?) n""",
+                DemoDailyLimit.MAX_VEHICLES);
+        try {
+            createVehicle(authorization, "LIM0A01")
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.detail").value(
+                            "The demonstration reached its limit for today; the data is rebuilt tomorrow"));
+            mockMvc.perform(get("/api/v1/vehicles").header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isOk());
+        } finally {
+            jdbc.update("DELETE FROM vehicles WHERE plate LIKE 'LIM%'");
+        }
+    }
+
+    private ResultActions createVehicle(String authorization, String plate) throws Exception {
+        return mockMvc.perform(post("/api/v1/vehicles").header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"plate\":\"%s\",\"model\":\"Moto\",\"capacityKg\":20}".formatted(plate)));
     }
 
     private String signIn(String role) throws Exception {
