@@ -18,6 +18,7 @@ export function Layout() {
       <header className="rail">
         <Logo />
         <nav aria-label="Principal">
+          {backOffice && <Item to="/painel" icon="dashboard">Painel</Item>}
           {backOffice && <Item to="/planejar" icon="plan">Planejar</Item>}
           <Item to="/rotas" icon="routes">Rotas</Item>
           <Item to="/entregas" icon="deliveries">Entregas</Item>

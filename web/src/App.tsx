@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth, useSession } from './auth/AuthContext';
 import { Layout } from './components/Layout';
 import { AccountPage } from './pages/AccountPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { DeliveriesPage } from './pages/DeliveriesPage';
 import { DriversPage, VehiclesPage } from './pages/FleetPages';
 import { LoginPage } from './pages/LoginPage';
@@ -18,7 +19,7 @@ function BackOfficeOnly({ children }: { children: ReactNode }) {
 
 function AdminOnly({ children }: { children: ReactNode }) {
   const { role } = useSession();
-  return role === 'ADMIN' ? children : <Navigate to="/planejar" replace />;
+  return role === 'ADMIN' ? children : <Navigate to="/painel" replace />;
 }
 
 function AppRoutes() {
@@ -28,6 +29,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
+        <Route path="/painel" element={<BackOfficeOnly><DashboardPage /></BackOfficeOnly>} />
         <Route path="/planejar" element={<BackOfficeOnly><PlanningPage /></BackOfficeOnly>} />
         <Route path="/entregas" element={<DeliveriesPage />} />
         <Route path="/rotas" element={<RoutePlansPage />} />
@@ -35,7 +37,7 @@ function AppRoutes() {
         <Route path="/veiculos" element={<BackOfficeOnly><VehiclesPage /></BackOfficeOnly>} />
         <Route path="/usuarios" element={<AdminOnly><UsersPage /></AdminOnly>} />
         <Route path="/conta" element={<AccountPage />} />
-        <Route path="*" element={<Navigate to="/planejar" replace />} />
+        <Route path="*" element={<Navigate to="/painel" replace />} />
       </Route>
     </Routes>
   );
