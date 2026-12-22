@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, useAction } from '../components/common';
-import { Logo } from '../components/Icon';
+import { RowText } from '../components/Card';
+import { Icon, Logo } from '../components/Icon';
+import { VehicleImage } from '../components/VehicleImage';
 
 export function LoginPage() {
   const { demo } = useAuth();
@@ -19,20 +21,22 @@ function DemoLogin() {
   const { error, busy, run } = useAction();
 
   return (
-    <section className="panel" aria-labelledby="demo-title">
-      <Logo />
-      <h1 id="demo-title">Demonstração</h1>
-      <p className="muted">Acompanhe um dia de entregas em Belo Horizonte. Não é preciso criar conta.</p>
-      <button className="primary" type="button" disabled={busy} onClick={() => void run(() => loginToDemo('OPERATOR'))}>
-        Entrar como operador
+    <section className="card" aria-labelledby="demo-title">
+      <div className="block login-intro">
+        <VehicleImage model="" />
+        <Logo />
+        <h1 id="demo-title">Um dia de entregas em Belo Horizonte</h1>
+        <p className="muted">Escolha por onde começar. Não é preciso criar conta.</p>
+      </div>
+      <button className="row" type="button" disabled={busy} onClick={() => void run(() => loginToDemo('OPERATOR'))}>
+        <RowText icon="routes" title="Entrar como operador">Planeje rotas e acompanhe o dia no mapa</RowText><Icon name="next" />
       </button>
-      <button type="button" disabled={busy} onClick={() => void run(() => loginToDemo('DRIVER'))}>
-        Entrar como motorista
+      <button className="row" type="button" disabled={busy} onClick={() => void run(() => loginToDemo('DRIVER'))}>
+        <RowText icon="vehicles" title="Entrar como motorista">Faça as entregas da rota, uma por vez</RowText><Icon name="next" />
       </button>
       <ErrorMessage message={error} />
-      <p className="muted">
-        O operador planeja as rotas e acompanha o dia; o motorista registra cada parada. Os dados são fictícios, refeitos
-        todo dia e compartilhados: outros visitantes veem o que você escrever.
+      <p className="muted small">
+        Dados fictícios, refeitos todo dia e compartilhados: outros visitantes veem o que você escrever.
       </p>
     </section>
   );
@@ -50,19 +54,24 @@ function PasswordLogin() {
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
-      <h1><Logo /></h1>
-      <p className="muted">Entre para gerenciar entregas e rotas.</p>
-      <Field label="E-mail">
-        <input type="email" autoComplete="username" required autoFocus value={email}
-               onChange={(event) => setEmail(event.target.value)} />
-      </Field>
-      <Field label="Senha">
-        <input type="password" autoComplete="current-password" required value={password}
-               onChange={(event) => setPassword(event.target.value)} />
-      </Field>
+    <form className="card" onSubmit={submit}>
+      <div className="block login-intro">
+        <VehicleImage model="" />
+        <h1><Logo /></h1>
+        <p className="muted">Entre para gerenciar entregas e rotas.</p>
+      </div>
+      <div className="block login-fields">
+        <Field label="E-mail">
+          <input type="email" autoComplete="username" required autoFocus value={email}
+                 onChange={(event) => setEmail(event.target.value)} />
+        </Field>
+        <Field label="Senha">
+          <input type="password" autoComplete="current-password" required value={password}
+                 onChange={(event) => setPassword(event.target.value)} />
+        </Field>
+      </div>
       <ErrorMessage message={error} />
-      <button className="primary" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+      <button className="primary large" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
     </form>
   );
 }
