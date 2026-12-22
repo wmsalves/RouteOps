@@ -121,6 +121,18 @@ SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 - Every visitor shares the same data, so what one types is visible to the others until the next rebuild.
 - The application refuses to start if `ADMIN_EMAIL` or `ADMIN_PASSWORD` is set, or if the database has data that the demo did not create.
 
+## Container image
+
+The `Dockerfile` builds one image with the API and the console, served from the same address. The final stage has only the Java runtime and the application, which runs as an unprivileged user. To try the demo with it, using the database of `compose.yaml`:
+
+```bash
+docker compose up -d
+docker build -t routeops .
+docker run --rm --network host -e SPRING_PROFILES_ACTIVE=demo -e JWT_SECRET="$(openssl rand -hex 32)" routeops
+```
+
+Then open `http://localhost:8080`. The demo needs an empty database; `--network host` works on Linux, and on Docker Desktop once host networking is enabled. The CI workflow builds this image, starts it with PostgreSQL, and checks the console, both demo entries, and the block on user management.
+
 ## Run tests
 
 ```bash
@@ -360,6 +372,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - `JWT_SECRET` has no default, so a deployment that forgets it fails at startup instead of signing tokens with a publicly known key.
 - Login compares against a placeholder hash for unknown emails, so response time and error messages do not reveal which emails exist.
 - The demo profile records the day of its data in a table created by a migration of its own, so a database without that record is never erased, and the default profile refuses to run on a demo database.
+- The API serves the console in the image, so the browser sees a single origin and needs no CORS. Only the console files and screens are public; any address under `/api` without a rule of its own still requires a token.
 - Local Compose defaults are development-only values, not production secrets; every value can be overridden through environment variables.
 
 ## Roadmap

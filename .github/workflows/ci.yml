@@ -45,3 +45,59 @@ jobs:
         run: npm test
       - name: Type-check and build
         run: npm run build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: routeops
+          POSTGRES_USER: routeops
+          POSTGRES_PASSWORD: routeops_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U routeops" --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build --tag routeops .
+      - name: Start the demo
+        run: |
+          docker run --detach --name routeops --network host \
+            --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" routeops
+          curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null \
+            http://localhost:8080/actuator/health
+      - name: Check the demo
+        shell: bash
+        run: |
+          base=http://localhost:8080
+          expect() { # expected status, path, curl options
+            local status
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' "${@:3}" "$base$2")
+            echo "$2: $status"
+            test "$status" = "$1"
+          }
+          sign_in() {
+            curl --silent --fail --json "{\"role\":\"$1\"}" "$base/api/v1/demo/sessions" | jq --exit-status --raw-output .accessToken
+          }
+
+          test "$(docker exec routeops id -u)" != 0
+          curl --silent --fail "$base/" | grep '<div id="root">'
+          curl --silent --fail "$base/painel" | grep '<div id="root">'
+          expect 200 "$(curl --silent "$base/" | grep --only-matching '/assets/index-[^"]*\.js')"
+
+          operator=$(sign_in OPERATOR)
+          driver=$(sign_in DRIVER)
+          expect 200 /api/v1/dashboard --header "Authorization: Bearer $operator"
+          expect 200 /api/v1/route-plans --header "Authorization: Bearer $driver"
+          expect 400 /api/v1/demo/sessions --json '{"role":"ADMIN"}'
+          expect 401 /api/v1/users
+          expect 403 /api/v1/users --header "Authorization: Bearer $operator"
+          expect 403 /api/v1/users --header "Authorization: Bearer $driver"
+      - name: Show the application log
+        if: failure()
+        run: docker logs routeops
