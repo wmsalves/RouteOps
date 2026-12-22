@@ -79,7 +79,8 @@ jobs:
       - name: Start the demo
         run: |
           docker run --detach --name routeops --network host \
-            --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" routeops
+            --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" \
+            --env SERVER_FORWARD_HEADERS_STRATEGY=native --env SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER=CF-Connecting-IP routeops
           curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null \
             http://localhost:10000/actuator/health/readiness
       - name: Check the demo
@@ -109,6 +110,15 @@ jobs:
           expect 401 /api/v1/users
           expect 403 /api/v1/users --header "Authorization: Bearer $operator"
           expect 403 /api/v1/users --header "Authorization: Bearer $driver"
+
+          # Same visitor through changing proxies, as on Render: the login limit must follow the visitor
+          failed_login() { # expected status, visitor, proxy
+            expect "$1" /api/v1/auth/login --json '{"email":"nobody@example.test","password":"wrong-password"}' \
+              --header "CF-Connecting-IP: $2" --header "X-Forwarded-For: $2, $3"
+          }
+          for proxy in 1 2 3 4 5; do failed_login 401 203.0.113.7 "198.51.100.$proxy"; done
+          failed_login 429 203.0.113.7 198.51.100.6
+          failed_login 401 203.0.113.8 198.51.100.6
       - name: Measure the startup on a small host
         # Memória e CPU do plano gratuito do Render, com o banco já criado, como depois de uma pausa.
         run: |

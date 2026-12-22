@@ -15,9 +15,12 @@ services:
       # Com um décimo de CPU, o compilador completo do Java custa mais do que devolve antes da próxima pausa.
       - key: JAVA_TOOL_OPTIONS
         value: -XX:TieredStopAtLevel=1
-      # O proxy do Render informa o endereço do visitante, usado no limite de tentativas de login.
+      # O endereço do visitante, usado no limite de tentativas de login, vem do cabeçalho que a Cloudflare, na frente
+      # do Render, sempre reescreve. No X-Forwarded-For, o último endereço é o de um servidor dela e muda a cada pedido.
       - key: SERVER_FORWARD_HEADERS_STRATEGY
         value: native
+      - key: SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER
+        value: CF-Connecting-IP
       - key: JWT_SECRET
         generateValue: true
       # O painel pede estes valores na criação; eles nunca ficam no repositório.
