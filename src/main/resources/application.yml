@@ -59,7 +59,12 @@ routeops:
     jwt:
       secret: ${JWT_SECRET:}
       issuer: ${JWT_ISSUER:https://routeops.dev}
-      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT1H}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT10M}
+    session:
+      idle-timeout: ${SESSION_IDLE_TIMEOUT:P7D}
+      lifetime: ${SESSION_LIFETIME:P30D}
+      # Desligar só faz sentido para acessar sem HTTPS por um endereço que não seja localhost.
+      secure-cookie: ${SESSION_SECURE_COOKIE:true}
     admin:
       email: ${ADMIN_EMAIL:}
       password: ${ADMIN_PASSWORD:}

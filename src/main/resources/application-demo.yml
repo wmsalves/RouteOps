@@ -7,3 +7,9 @@ spring:
       maximum-pool-size: 5
   flyway:
     locations: classpath:db/migration,classpath:db/demo
+
+routeops:
+  security:
+    jwt:
+      # A demonstração não renova o acesso.
+      access-token-ttl: PT1H

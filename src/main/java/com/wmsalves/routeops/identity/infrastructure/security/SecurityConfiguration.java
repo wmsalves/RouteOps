@@ -36,12 +36,14 @@ class SecurityConfiguration {
     SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemDetailsSecurityHandler problemHandler)
             throws Exception {
         return http
-                // Sem cookies de sessão, não há credencial enviada automaticamente para um ataque CSRF explorar.
+                // Os dados só saem com o token no cabeçalho, que o navegador nunca envia sozinho. O cookie de renovação
+                // é SameSite=Strict e só chega em /api/v1/auth.
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh",
+                                "/api/v1/auth/logout").permitAll()
                         // Fora do perfil demo só a consulta existe, e ela responde que não é uma demonstração.
                         .requestMatchers("/api/v1/demo", "/api/v1/demo/sessions", "/api/v1/demo/tracking").permitAll()
                         // O código do link é a credencial.
