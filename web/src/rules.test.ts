@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Delivery, Depot, RoutePlan } from './api/types';
 import {
-  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, moveItem, nextDeliveryStatus, routeLine, routePlanActions, vehicleKind,
+  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, currentPlan, moveItem, nextDeliveryStatus,
+  routeLine, routePlanActions, vehicleKind,
 } from './rules';
 
 const plan = (status: RoutePlan['status']) => ({ status }) as RoutePlan;
@@ -20,15 +21,26 @@ describe('nextDeliveryStatus', () => {
 });
 
 describe('routePlanActions', () => {
-  it('só deixa quem gerencia cancelar', () => {
-    expect(routePlanActions(plan('PLANNED'), 'OPERATOR')).toEqual(['start', 'cancel']);
-    expect(routePlanActions(plan('PLANNED'), 'DRIVER')).toEqual(['start']);
+  it('segue o ciclo de vida do plano', () => {
+    expect(routePlanActions(plan('PLANNED'))).toEqual(['start', 'cancel']);
+    expect(routePlanActions(plan('IN_PROGRESS'))).toEqual(['complete']);
+    expect(routePlanActions(plan('COMPLETED'))).toEqual([]);
+    expect(routePlanActions(plan('CANCELLED'))).toEqual([]);
+  });
+});
+
+describe('currentPlan', () => {
+  const dated = (status: RoutePlan['status'], plannedDate: string) => ({ status, plannedDate }) as RoutePlan;
+
+  it('mostra a rota em andamento antes de qualquer outra', () => {
+    const running = dated('IN_PROGRESS', '2026-03-11');
+    expect(currentPlan([dated('PLANNED', '2026-03-10'), running])).toBe(running);
   });
 
-  it('segue o ciclo de vida do plano', () => {
-    expect(routePlanActions(plan('IN_PROGRESS'), 'DRIVER')).toEqual(['complete']);
-    expect(routePlanActions(plan('COMPLETED'), 'ADMIN')).toEqual([]);
-    expect(routePlanActions(plan('CANCELLED'), 'ADMIN')).toEqual([]);
+  it('sem rota em andamento, mostra a próxima a iniciar', () => {
+    const next = dated('PLANNED', '2026-03-11');
+    expect(currentPlan([dated('PLANNED', '2026-03-12'), next, dated('COMPLETED', '2026-03-10')])).toBe(next);
+    expect(currentPlan([dated('COMPLETED', '2026-03-10'), dated('CANCELLED', '2026-03-11')])).toBeNull();
   });
 });
 
