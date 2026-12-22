@@ -310,6 +310,13 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .split-detail footer p { flex: 1 1 240px; padding: 0 0.4rem; }
 .map-section { display: grid; gap: 0.35rem; }
 
+/* Motoristas e veículos */
+.fleet { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.fleet-card { display: grid; justify-items: center; gap: 0.2rem; margin-bottom: 0.45rem; text-align: center; }
+.fleet-card .vehicle-image { width: 100%; height: 110px; margin-bottom: 0.4rem; }
+.avatar { display: grid; place-items: center; width: 64px; height: 64px; margin: 0.4rem 0 0.5rem; border-radius: 50%; background: #ffe7cf; color: #8a3a00; font-size: 1.35rem; font-weight: 600; }
+.fleet-form footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.7rem; }
+
 /* Entregas */
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .chips button { min-height: 40px; border: 0; background: var(--card); font-weight: 500; }
@@ -400,6 +407,10 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
   .planning-list { flex: none; max-height: 60vh; }
 }
 @media (max-width: 680px) {
+  .fleet-card { grid-template-columns: 88px minmax(0, 1fr); justify-items: start; column-gap: 0.8rem; text-align: left; }
+  .fleet-card > :first-child { grid-row: span 2; align-self: center; justify-self: center; margin: 0; }
+  .fleet-card > h2 { align-self: end; }
+  .fleet-card .vehicle-image { height: 60px; }
   .chips { flex-wrap: nowrap; margin: 0 -0.85rem; padding: 0 0.85rem; overflow-x: auto; scrollbar-width: none; }
   .chips button { flex: none; }
   .steps { width: 100%; }

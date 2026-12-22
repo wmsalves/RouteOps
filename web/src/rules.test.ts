@@ -4,7 +4,7 @@ import {
   canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, currentPlan, groupPlans, moveItem,
   routeLine, routePlanActions, vehicleKind,
 } from './rules';
-import { formatDay } from './labels';
+import { formatDay, initials } from './labels';
 
 const plan = (status: RoutePlan['status']) => ({ status }) as RoutePlan;
 
@@ -49,6 +49,12 @@ describe('groupPlans', () => {
 
   it('não mostra grupo vazio', () => {
     expect(groupPlans([])).toEqual([]);
+  });
+});
+
+describe('initials', () => {
+  it('usa o primeiro e o último nome', () => {
+    expect(['Marina Duarte', 'João da Silva', ' ana '].map(initials)).toEqual(['MD', 'JS', 'A']);
   });
 });
 

@@ -5,6 +5,7 @@ const translations: [RegExp, string][] = [
   [/^The current password is incorrect$/, 'A senha atual está incorreta.'],
   [/^A user with email (.+) already exists$/, 'Já existe um usuário com o e-mail $1.'],
   [/^A driver with this user or license/, 'Já existe um motorista com este usuário ou CNH.'],
+  [/^User .+ does not exist or does not have the DRIVER role$/, 'Este usuário não existe ou não tem o perfil Motorista.'],
   [/^A vehicle with plate (.+) already exists$/, 'Já existe um veículo com a placa $1.'],
   [/^The driver already has an open route plan/, 'Este motorista já tem uma rota aberta nesta data.'],
   [/^The vehicle already has an open route plan/, 'Este veículo já tem uma rota aberta nesta data.'],
