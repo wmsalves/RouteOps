@@ -1,0 +1,9 @@
+# Só entra o que a imagem usa: um .env local nunca pode ir parar em uma camada.
+*
+!.mvn
+!mvnw
+!pom.xml
+!src
+!web
+web/node_modules
+web/dist

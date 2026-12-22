@@ -58,6 +58,9 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/route-plans/*/start",
                                 "/api/v1/route-plans/*/complete").hasAnyRole(ALL_ROLES)
                         .requestMatchers("/api/v1/route-plans/**").hasAnyRole(BACK_OFFICE_ROLES)
+                        .requestMatchers("/api/**", "/actuator/**").authenticated()
+                        // O console é público; os dados que ele mostra vêm da API, protegida acima.
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/{screen:[a-z]+}").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
