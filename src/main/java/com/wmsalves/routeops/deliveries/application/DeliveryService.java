@@ -1,5 +1,6 @@
 package com.wmsalves.routeops.deliveries.application;
 
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryActionNotAllowedException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
@@ -59,11 +60,26 @@ public class DeliveryService {
         return repository.save(delivery);
     }
 
+    /**
+     * Avanço pedido por uma pessoa. PLANNED fica de fora porque só a criação de um plano pode planejar uma entrega:
+     * sem um plano, ela ficaria fora da fila e não entraria em nenhum outro.
+     */
     @Transactional
     public Delivery changeStatus(UUID id, DeliveryStatus targetStatus, DeliveryAccess access) {
         ensureReachable(id, access);
+        if (targetStatus == DeliveryStatus.PLANNED) {
+            throw new DeliveryActionNotAllowedException("A delivery is planned only by creating a route plan");
+        }
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(targetStatus, clock);
+        return repository.save(delivery);
+    }
+
+    /** Reserva a entrega para um plano; chamado apenas pelo módulo de planejamento. */
+    @Transactional
+    public Delivery plan(UUID id) {
+        Delivery delivery = findOrThrow(id);
+        delivery.changeStatus(DeliveryStatus.PLANNED, clock);
         return repository.save(delivery);
     }
 

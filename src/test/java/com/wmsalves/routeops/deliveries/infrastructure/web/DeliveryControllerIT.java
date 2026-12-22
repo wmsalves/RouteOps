@@ -1,6 +1,7 @@
 package com.wmsalves.routeops.deliveries.infrastructure.web;
 
 import com.wmsalves.routeops.deliveries.application.DeliveryRepository;
+import com.wmsalves.routeops.deliveries.application.DeliveryService;
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,9 @@ class DeliveryControllerIT {
     DeliveryRepository deliveryRepository;
 
     @Autowired
+    DeliveryService deliveryService;
+
+    @Autowired
     Clock clock;
 
     @BeforeEach
@@ -87,8 +91,10 @@ class DeliveryControllerIT {
         mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PLANNED\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PLANNED"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Delivery action not allowed"));
+        plan(id);
+        advance(id, "IN_TRANSIT");
 
         mockMvc.perform(post("/api/v1/deliveries/{id}/cancel", id))
                 .andExpect(status().isOk())
@@ -132,11 +138,7 @@ class DeliveryControllerIT {
         mockMvc.perform(get("/api/v1/deliveries/{id}", id))
                 .andExpect(jsonPath("$.version").value(0));
 
-        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"PLANNED\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(1));
+        plan(id);
 
         mockMvc.perform(get("/api/v1/deliveries/{id}", id))
                 .andExpect(jsonPath("$.version").value(1));
@@ -166,7 +168,7 @@ class DeliveryControllerIT {
     @Test
     void shouldRejectUpdateOnceInTransit() throws Exception {
         String id = JsonTestHelper.stringValue(createDelivery(), "id");
-        advance(id, "PLANNED");
+        plan(id);
         advance(id, "IN_TRANSIT");
 
         mockMvc.perform(put("/api/v1/deliveries/{id}", id)
@@ -204,7 +206,7 @@ class DeliveryControllerIT {
     @Test
     void shouldFilterListByStatusAndPriority() throws Exception {
         String planned = JsonTestHelper.stringValue(createDelivery(), "id");
-        advance(planned, "PLANNED");
+        plan(planned);
         createDelivery();
 
         mockMvc.perform(get("/api/v1/deliveries").param("status", "PLANNED"))
@@ -238,6 +240,11 @@ class DeliveryControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("RouteOps API"))
                 .andExpect(jsonPath("$.paths['/api/v1/deliveries']").exists());
+    }
+
+    /** Pela API, só um plano de rota planeja uma entrega. */
+    private void plan(String id) {
+        deliveryService.plan(UUID.fromString(id));
     }
 
     private void advance(String id, String targetStatus) throws Exception {

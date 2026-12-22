@@ -1,5 +1,6 @@
 package com.wmsalves.routeops.deliveries.application;
 
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryActionNotAllowedException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
@@ -119,6 +120,16 @@ class DeliveryServiceTest {
         assertThatThrownBy(() -> service.changeStatus(ID, DeliveryStatus.DELIVERED, unassigned))
                 .isInstanceOf(DeliveryNotFoundException.class);
         assertThat(repository.saveCount).isEqualTo(1);
+    }
+
+    @Test
+    void shouldPlanOnlyThroughARoutePlan() {
+        repository.store(deliveryAt(DeliveryStatus.CREATED, 0L));
+
+        assertThatThrownBy(() -> service.changeStatus(ID, DeliveryStatus.PLANNED, DeliveryAccess.unrestricted()))
+                .isInstanceOf(DeliveryActionNotAllowedException.class);
+        assertThat(repository.saveCount).isZero();
+        assertThat(service.plan(ID).getStatus()).isEqualTo(DeliveryStatus.PLANNED);
     }
 
     private static Delivery deliveryAt(DeliveryStatus status, long version) {

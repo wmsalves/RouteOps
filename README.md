@@ -236,11 +236,11 @@ Example status request:
 
 ```json
 {
-  "status": "PLANNED"
+  "status": "DELIVERED"
 }
 ```
 
-The allowed progression is:
+Only a route plan moves a delivery to `PLANNED`; asking for it directly answers `409 Conflict`. The allowed progression is:
 
 ```text
 CREATED → PLANNED → IN_TRANSIT → DELIVERED

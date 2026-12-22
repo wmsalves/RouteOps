@@ -70,8 +70,7 @@ public class RoutePlanService {
         vehicleService.get(command.vehicleId());
         RoutePlan plan = RoutePlan.create(command.driverId(), command.vehicleId(), command.plannedDate(),
                 command.deliveryIds(), clock);
-        plan.getDeliveryIds().forEach(deliveryId ->
-                deliveryService.changeStatus(deliveryId, DeliveryStatus.PLANNED, DeliveryAccess.unrestricted()));
+        plan.getDeliveryIds().forEach(deliveryService::plan);
         return repository.save(plan);
     }
 

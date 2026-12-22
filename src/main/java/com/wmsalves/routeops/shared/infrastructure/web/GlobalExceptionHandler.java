@@ -1,5 +1,6 @@
 package com.wmsalves.routeops.shared.infrastructure.web;
 
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryActionNotAllowedException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
@@ -57,6 +58,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<ProblemDetail> handleInvalidTransition(InvalidDeliveryStatusTransitionException exception,
                                                            HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "Invalid delivery status transition", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DeliveryActionNotAllowedException.class)
+    ResponseEntity<ProblemDetail> handleActionNotAllowed(DeliveryActionNotAllowedException exception,
+                                                          HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "Delivery action not allowed", exception.getMessage(), request);
     }
 
     @ExceptionHandler(DeliveryNotEditableException.class)
