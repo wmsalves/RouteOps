@@ -47,6 +47,7 @@ The domain model does not depend on JPA or HTTP. Controllers translate and valid
 - Springdoc OpenAPI / Swagger UI
 - JUnit 5, Mockito (through Spring Boot Test), and Testcontainers
 - React, TypeScript, Vite, Vitest, and Leaflet with OpenStreetMap tiles (web console)
+- Playwright (end-to-end tests)
 - Docker Compose
 - GitHub Actions
 
@@ -133,7 +134,7 @@ docker build -t routeops .
 docker run --rm --network host -e SPRING_PROFILES_ACTIVE=demo -e JWT_SECRET="$(openssl rand -hex 32)" routeops
 ```
 
-Then open `http://localhost:8080`. The demo needs an empty database; `--network host` works on Linux, and on Docker Desktop once host networking is enabled. The CI workflow builds this image, starts it with PostgreSQL, and checks the console, both demo entries, and the block on user management.
+Then open `http://localhost:8080`. The demo needs an empty database; `--network host` works on Linux, and on Docker Desktop once host networking is enabled. The CI workflow builds this image, starts it with PostgreSQL, checks the console, both demo entries, and the block on user management, and runs the end-to-end tests against it.
 
 ## Publish the demo
 
@@ -156,6 +157,26 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 ```
 
 `test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker; without it, those tests are skipped and the build still succeeds. The CI workflow executes `verify` on every pull request and push to `main`. There, a skipped integration test fails the build.
+
+### End-to-end tests
+
+`e2e/` drives the console with [Playwright](https://playwright.dev), one browser per person, against the image that goes to production and PostgreSQL:
+
+- An operator plans a route, the driver delivers with a name and a signature, and the recipient sees the result on the tracking link.
+- A failed delivery is rescheduled, and the recipient follows the new attempt on the same link.
+- A session renews itself when its access is refused, and ends on sign-out.
+- A deactivated user loses access.
+
+CI runs them on every pull request. When one fails, the screenshots and a trace of each step are kept for seven days in the `end-to-end` artifact of the run. To run them against an application started with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and with the console served from the same address:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium
+E2E_BASE_URL=http://localhost:8080 E2E_ADMIN_EMAIL=admin@example.com E2E_ADMIN_PASSWORD=your-admin-password npm test
+```
+
+Set `E2E_CHANNEL` to `chrome` or `msedge` to use an installed browser instead of downloading one. The tests create users and deliveries and do not remove them, so use a disposable database.
 
 ## Web console
 
@@ -189,7 +210,7 @@ The vehicle illustrations are original work, modelled in code with [three.js](ht
 
 Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Solid lines follow the streets; dashed lines are straight, shown while the routing server has no answer.
 
-To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The session token is kept in `sessionStorage` and is lost when the tab closes.
+To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The access token is kept in `sessionStorage`, and a new tab gets its own with the session cookie.
 
 The recipient follows a delivery at `/rastreio/{code}`, without signing in. An operator copies the link under **Entregas** and sends it, since the system keeps no contact of the recipient.
 
