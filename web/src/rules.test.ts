@@ -1,25 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Delivery, Depot, RoutePlan } from './api/types';
 import {
-  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, currentPlan, groupPlans, moveItem, nextDeliveryStatus,
+  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, currentPlan, groupPlans, moveItem,
   routeLine, routePlanActions, vehicleKind,
 } from './rules';
 import { formatDay } from './labels';
 
 const plan = (status: RoutePlan['status']) => ({ status }) as RoutePlan;
-
-describe('nextDeliveryStatus', () => {
-  it('não oferece planejar direto, porque só uma rota planeja uma entrega', () => {
-    expect(nextDeliveryStatus('CREATED')).toBeNull();
-  });
-
-  it('avança até a entrega e para nos status finais', () => {
-    expect(nextDeliveryStatus('PLANNED')).toBe('IN_TRANSIT');
-    expect(nextDeliveryStatus('IN_TRANSIT')).toBe('DELIVERED');
-    expect(nextDeliveryStatus('DELIVERED')).toBeNull();
-    expect(nextDeliveryStatus('CANCELLED')).toBeNull();
-  });
-});
 
 describe('routePlanActions', () => {
   it('segue o ciclo de vida do plano', () => {

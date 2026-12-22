@@ -165,7 +165,8 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 - **Planejar:** three steps next to the map. Choose the deliveries, review the suggested order and its arrivals, then pick a free driver and a vehicle that can carry the load.
 - **Rotas:** routes grouped by what is left to do, next to the map, progress, and stops of the chosen one. Start, finish, or cancel a route, and record a stop on behalf of the driver.
 - **Minha rota:** the only screen of a driver, designed for a phone. It shows one stop at a time, with buttons to open the GPS and to report it as delivered or not, and any later stop can be taken first.
-- **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is found by its address or marked with a click on the map.
+- **Entregas:** deliveries filtered by situation, next to the details and destination of the chosen one. Register, edit, cancel, or reschedule a delivery; its destination is found by address or marked with a click on the map.
+- **Motoristas, Veículos, Usuários:** records.
 
 With the API running on port 8080:
 

@@ -63,8 +63,8 @@ export function RoutePlansPage() {
         </Card>
       )}
       {plans.data && shown && (
-        <div className={`routes${chosen ? ' routes-chosen' : ''}`}>
-          <div className="routes-list">
+        <div className={`split${chosen ? ' split-open' : ''}`}>
+          <div className="split-list">
             {groups.map((group) => (
               <Card key={group.title} icon={group.icon} title={group.title} aside={<span className="pill">{group.plans.length}</span>}>
                 {group.plans.map((plan) => (
@@ -122,8 +122,8 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
   }
 
   return (
-    <section className="card route-details" aria-labelledby="route-details-title">
-      <button type="button" className="routes-back" onClick={onBack}><Icon name="previous" />Todas as rotas</button>
+    <section className="card split-detail route-details" aria-labelledby="route-details-title">
+      <button type="button" className="split-back" onClick={onBack}><Icon name="previous" />Todas as rotas</button>
       <header>
         <VehicleImage model={vehicle?.model ?? ''} />
         <div>

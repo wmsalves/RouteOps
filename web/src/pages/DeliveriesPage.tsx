@@ -1,129 +1,191 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
-import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus } from '../api/types';
+import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus, Depot } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { Card, RowText } from '../components/Card';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
-import { FailureForm } from '../components/FailureForm';
+import { Icon, type IconName } from '../components/Icon';
 import { deliveryStatusLabels, failureReasonLabels, formatKg, formatTime, priorityLabels } from '../labels';
-import { canCancelDelivery, canEditDelivery, canRescheduleDelivery, nextDeliveryStatus } from '../rules';
+import { canCancelDelivery, canEditDelivery, canRescheduleDelivery } from '../rules';
 import { useAsync } from '../useAsync';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker'));
+const RouteMap = lazy(() => import('../components/RouteMap'));
 
 const PAGE_SIZE = 20;
+const NONE: Delivery[] = [];
 
+const statusIcons: Record<DeliveryStatus, IconName> = {
+  CREATED: 'waiting',
+  PLANNED: 'plan',
+  IN_TRANSIT: 'vehicles',
+  DELIVERED: 'done',
+  FAILED: 'failed',
+  CANCELLED: 'close',
+};
+
+/** Lista de entregas de um lado e a escolhida, ou o cadastro, do outro. */
 export function DeliveriesPage() {
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState<DeliveryStatus | ''>('');
-  const [priority, setPriority] = useState<DeliveryPriority | ''>('');
+  const [onlyUrgent, setOnlyUrgent] = useState(false);
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Delivery | 'new' | null>(null);
-  const deliveries = useAsync(() => api.listDeliveries({ page, size: PAGE_SIZE, status, priority }), [page, status, priority]);
-  const action = useAction();
+  const [notice, setNotice] = useState<string | null>(null);
+  const deliveries = useAsync(
+    () => api.listDeliveries({ page, size: PAGE_SIZE, status, priority: onlyUrgent ? 'HIGH' : '' }), [page, status, onlyUrgent]);
 
-  async function act(operation: () => Promise<unknown>) {
-    await action.run(operation);
+  const list = deliveries.data?.content ?? NONE;
+  const chosen = list.find((delivery) => delivery.id === chosenId);
+  const shown = chosen ?? list[0];
+
+  function open(id: string | null, form: Delivery | 'new' | null = null) {
+    setChosenId(id);
+    setEditing(form);
+    setNotice(null);
+    window.scrollTo({ top: 0 });
+  }
+
+  function filter(nextStatus: DeliveryStatus | '', urgent: boolean) {
+    setStatus(nextStatus);
+    setOnlyUrgent(urgent);
+    setPage(0);
+    open(null);
+  }
+
+  async function saved(delivery: Delivery) {
+    // Uma entrega nova pode não caber no filtro atual, e quem cadastrou precisa vê-la na lista.
+    if (editing === 'new') filter('', false);
+    open(delivery.id);
+    setNotice(`Entrega "${delivery.description}" salva.`);
     await deliveries.reload();
   }
 
   return (
     <>
       <PageHeader title="Entregas" action={(
-        <button className="primary" type="button" onClick={() => setEditing('new')}>Nova entrega</button>
+        <button className="primary" type="button" onClick={() => open(null, 'new')}><Icon name="add" />Nova entrega</button>
       )} />
 
-      {editing && (
-        <DeliveryForm key={editing === 'new' ? 'new' : editing.id} delivery={editing === 'new' ? null : editing}
-                      onClose={() => setEditing(null)}
-                      onSaved={() => { setEditing(null); void deliveries.reload(); }} />
-      )}
-
-      <div className="filters">
-        <Field label="Status">
-          <select value={status} onChange={(event) => { setStatus(event.target.value as DeliveryStatus | ''); setPage(0); }}>
-            <option value="">Todos</option>
-            {Object.entries(deliveryStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </Field>
-        <Field label="Prioridade">
-          <select value={priority} onChange={(event) => { setPriority(event.target.value as DeliveryPriority | ''); setPage(0); }}>
-            <option value="">Todas</option>
-            {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </Field>
+      <div className="chips" role="group" aria-label="Filtrar entregas">
+        <button type="button" aria-pressed={status === ''} onClick={() => filter('', onlyUrgent)}>Todas</button>
+        {(Object.entries(deliveryStatusLabels) as [DeliveryStatus, string][]).map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={status === value} onClick={() => filter(value, onlyUrgent)}>{label}</button>
+        ))}
+        <button type="button" className="chip-urgent" aria-pressed={onlyUrgent} onClick={() => filter(status, !onlyUrgent)}>Só urgentes</button>
       </div>
 
-      <ErrorMessage message={deliveries.error ?? action.error} />
+      <ErrorMessage message={deliveries.error} />
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {!deliveries.data && deliveries.loading && <div className="card skeleton" aria-label="Carregando as entregas" role="status" />}
 
-      {deliveries.data && deliveries.data.content.length === 0 && !deliveries.loading && (
-        <p className="empty">Nenhuma entrega encontrada.</p>
-      )}
-
-      {deliveries.data && deliveries.data.content.length > 0 && (
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr><th>Entrega</th><th>Destino</th><th>Janela</th><th className="number">Peso</th><th>Prioridade</th><th>Status</th><th>Ações</th></tr>
-            </thead>
-            <tbody>
-              {deliveries.data.content.map((delivery) => {
-                const next = nextDeliveryStatus(delivery.status);
-                return (
-                  <tr key={delivery.id}>
-                    <th scope="row">{delivery.description}</th>
-                    <td>{delivery.deliveryAddress}</td>
-                    <td className="nowrap">{formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}</td>
-                    <td className="number">{formatKg(delivery.weightKg)}</td>
-                    <td>{delivery.priority === 'HIGH' ? <span className="tag-urgent">Alta</span> : priorityLabels[delivery.priority]}</td>
-                    <td>
-                      <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
-                      {delivery.failureReason && (
-                        <div className="muted small">
-                          {failureReasonLabels[delivery.failureReason]}{delivery.rescheduledAs && ', reagendada'}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div className="actions">
-                        {next && (
-                          <button type="button" disabled={action.busy}
-                                  onClick={() => void act(() => api.changeDeliveryStatus(delivery.id, next))}>
-                            Marcar como {deliveryStatusLabels[next].toLowerCase()}
-                          </button>
-                        )}
-                        {delivery.status === 'IN_TRANSIT' && (
-                          <FailureForm busy={action.busy}
-                                       onConfirm={(reason) => void act(() => api.failDelivery(delivery.id, reason))} />
-                        )}
-                        {canRescheduleDelivery(delivery) && (
-                          <button type="button" disabled={action.busy}
-                                  onClick={() => void act(() => api.rescheduleDelivery(delivery.id))}>Reagendar</button>
-                        )}
-                        {canEditDelivery(delivery) && (
-                          <button type="button" onClick={() => setEditing(delivery)}>Editar</button>
-                        )}
-                        {canCancelDelivery(delivery) && (
-                          <button className="danger" type="button" disabled={action.busy}
-                                  onClick={() => {
-                                    if (window.confirm(`Cancelar a entrega "${delivery.description}"?`)) {
-                                      void act(() => api.cancelDelivery(delivery.id));
-                                    }
-                                  }}>
-                            Cancelar
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {deliveries.data && (
+        <div className={`split${chosen || editing ? ' split-open' : ''}`}>
+          <div className="split-list">
+            <Card icon="deliveries" title={status === '' ? 'Todas as entregas' : deliveryStatusLabels[status]}
+                  aside={<span className="pill">{deliveries.data.totalElements}</span>}>
+              {list.length === 0 && <p className="block muted">Nenhuma entrega aqui.</p>}
+              {list.map((delivery) => (
+                <button key={delivery.id} type="button" className="row" aria-current={(!editing && delivery === shown) || undefined}
+                        onClick={() => open(delivery.id)}>
+                  <RowText icon={statusIcons[delivery.status]} title={delivery.description}>{delivery.deliveryAddress}</RowText>
+                  {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
+                  <Icon name="next" />
+                </button>
+              ))}
+            </Card>
+            <Pagination page={deliveries.data} onChange={(next) => { open(null); setPage(next); }} />
+          </div>
+          {editing ? (
+            <DeliveryForm key={editing === 'new' ? 'new' : editing.id} delivery={editing === 'new' ? null : editing}
+                          onClose={() => open(editing === 'new' ? null : editing.id)} onSaved={saved} />
+          ) : shown && (
+            <DeliveryDetailsCard key={shown.id} delivery={shown} onBack={() => open(null)} onEdit={() => open(shown.id, shown)}
+                                 onChanged={async (message) => {
+                                   open(shown.id);
+                                   setNotice(message);
+                                   await deliveries.reload();
+                                 }} />
+          )}
         </div>
       )}
-
-      {deliveries.data && <Pagination page={deliveries.data} onChange={setPage} />}
     </>
   );
+}
+
+function DeliveryDetailsCard({ delivery, onBack, onEdit, onChanged }: {
+  delivery: Delivery;
+  onBack: () => void;
+  onEdit: () => void;
+  /** Recebe a mensagem de sucesso, ou nulo quando a API recusou e a lista precisa ser atualizada. */
+  onChanged: (message: string | null) => Promise<void>;
+}) {
+  const [cancelling, setCancelling] = useState(false);
+  const depot = useAsync(() => api.depot(), []);
+  const action = useAction();
+  const inRoute = delivery.status === 'PLANNED' || delivery.status === 'IN_TRANSIT';
+
+  async function act(operation: () => Promise<unknown>, message: string) {
+    const done = await action.run(operation);
+    setCancelling(false);
+    await onChanged(done ? message : null);
+  }
+
+  return (
+    <section className="card split-detail delivery-details" aria-labelledby="delivery-details-title">
+      <button type="button" className="split-back" onClick={onBack}><Icon name="previous" />Todas as entregas</button>
+      <header>
+        <span className="tile"><Icon name={statusIcons[delivery.status]} /></span>
+        <h2 id="delivery-details-title">{delivery.description}</h2>
+        {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
+        <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
+      </header>
+      <ErrorMessage message={depot.error ?? action.error} />
+      {delivery.failureReason && (
+        <p className="block failure-note">
+          {failureReasonLabels[delivery.failureReason]}.
+          {delivery.rescheduledAs ? ' Já foi reagendada como uma nova entrega.' : ' Reagende para ela voltar à fila de planejamento.'}
+        </p>
+      )}
+      <dl className="block facts">
+        <div className="wide"><dt>Destino</dt><dd>{delivery.deliveryAddress}</dd></div>
+        <div><dt>Receber</dt><dd>{formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}</dd></div>
+        <div><dt>Peso</dt><dd>{formatKg(delivery.weightKg)}</dd></div>
+        <div><dt>Prioridade</dt><dd>{priorityLabels[delivery.priority]}</dd></div>
+      </dl>
+      {depot.data ? (
+        <Suspense fallback={<div className="route-map" />}><DestinationMap depot={depot.data} delivery={delivery} /></Suspense>
+      ) : <div className="route-map" />}
+      {cancelling ? (
+        <footer role="group" aria-label="Confirmar cancelamento">
+          <p>Cancelar esta entrega? Não dá para desfazer.</p>
+          <button type="button" className="danger" autoFocus disabled={action.busy}
+                  onClick={() => void act(() => api.cancelDelivery(delivery.id), `Entrega "${delivery.description}" cancelada.`)}>Sim, cancelar</button>
+          <button type="button" disabled={action.busy} onClick={() => setCancelling(false)}>Voltar</button>
+        </footer>
+      ) : (canCancelDelivery(delivery) || canRescheduleDelivery(delivery)) && (
+        <footer>
+          {canCancelDelivery(delivery) && <button type="button" onClick={() => setCancelling(true)}>Cancelar entrega</button>}
+          {canEditDelivery(delivery) && <button type="button" onClick={onEdit}>Editar</button>}
+          {delivery.status === 'CREATED' && <Link className="button primary" to="/planejar">Planejar rota</Link>}
+          {inRoute && <Link className="button primary" to="/rotas">Ver rotas</Link>}
+          {canRescheduleDelivery(delivery) && (
+            <button type="button" className="primary" disabled={action.busy}
+                    onClick={() => void act(() => api.rescheduleDelivery(delivery.id), `"${delivery.description}" voltou para a fila de planejamento.`)}>
+              Reagendar
+            </button>
+          )}
+        </footer>
+      )}
+    </section>
+  );
+}
+
+function DestinationMap({ depot, delivery }: { depot: Depot; delivery: Delivery }) {
+  // A lista fica guardada para o mapa não se redesenhar a cada clique na tela.
+  const [others] = useState(() => [delivery]);
+  return <RouteMap depot={depot} stops={NONE} others={others} />;
 }
 
 function parsePosition(latitude: string, longitude: string): [number, number] | null {
@@ -135,7 +197,7 @@ function parsePosition(latitude: string, longitude: string): [number, number] | 
 function DeliveryForm({ delivery, onClose, onSaved }: {
   delivery: Delivery | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (delivery: Delivery) => Promise<void>;
 }) {
   const depot = useAsync(() => api.depot(), []);
   const [form, setForm] = useState({
@@ -148,71 +210,85 @@ function DeliveryForm({ delivery, onClose, onSaved }: {
     windowStart: formatTime(delivery?.windowStart ?? '08:00'),
     windowEnd: formatTime(delivery?.windowEnd ?? '18:00'),
   });
+  const [unmarked, setUnmarked] = useState(false);
   const { error, busy, run } = useAction();
   const position = parsePosition(form.deliveryLatitude, form.deliveryLongitude);
 
+  function mark(latitude: number, longitude: number) {
+    setForm((current) => ({ ...current, deliveryLatitude: String(latitude), deliveryLongitude: String(longitude) }));
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    setUnmarked(position === null);
+    if (!position) return;
     const details: DeliveryDetails = {
       ...form,
-      deliveryLatitude: Number(form.deliveryLatitude),
-      deliveryLongitude: Number(form.deliveryLongitude),
+      deliveryLatitude: position[0],
+      deliveryLongitude: position[1],
       weightKg: Number(form.weightKg),
     };
-    const saved = await run(() => delivery
+    await run(async () => onSaved(await (delivery
       ? api.updateDelivery(delivery.id, details, delivery.version)
-      : api.createDelivery(details));
-    if (saved) onSaved();
+      : api.createDelivery(details))));
   }
 
   return (
-    <form className="panel form-grid" onSubmit={(event) => void submit(event)}>
-      <h2>{delivery ? 'Editar entrega' : 'Nova entrega'}</h2>
-      <Field label="Descrição">
-        <input required maxLength={255} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
-      </Field>
-      <Field label="Prioridade">
-        <select value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value as DeliveryPriority })}>
-          {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </Field>
-      <Field label="Peso (kg)">
-        <input type="number" required min={1} max={50000} step={1} value={form.weightKg}
-               onChange={(event) => setForm({ ...form, weightKg: event.target.value })} />
-      </Field>
-      <Field label="Receber a partir de">
-        <input type="time" required value={form.windowStart} onChange={(event) => setForm({ ...form, windowStart: event.target.value })} />
-      </Field>
-      <Field label="Receber até">
-        <input type="time" required value={form.windowEnd} onChange={(event) => setForm({ ...form, windowEnd: event.target.value })} />
-      </Field>
-      <AddressField address={form.deliveryAddress} onChange={(deliveryAddress) => setForm({ ...form, deliveryAddress })}
-                    onFound={(latitude, longitude) => setForm((current) =>
-                      ({ ...current, deliveryLatitude: String(latitude), deliveryLongitude: String(longitude) }))} />
-      <div className="wide location">
-        <div>
-          <p>Busque o endereço ou clique no mapa para marcar o destino.</p>
-          <Field label="Latitude">
-            <input type="number" required min={-90} max={90} step="any" value={form.deliveryLatitude}
-                   onChange={(event) => setForm({ ...form, deliveryLatitude: event.target.value })} />
-          </Field>
-          <Field label="Longitude">
-            <input type="number" required min={-180} max={180} step="any" value={form.deliveryLongitude}
-                   onChange={(event) => setForm({ ...form, deliveryLongitude: event.target.value })} />
+    <form className="card split-detail delivery-form" aria-labelledby="delivery-form-title" onSubmit={(event) => void submit(event)}>
+      <header>
+        <span className="tile"><Icon name="deliveries" /></span>
+        <h2 id="delivery-form-title">{delivery ? 'Editar entrega' : 'Nova entrega'}</h2>
+      </header>
+      <div className="block form-grid">
+        <div className="wide">
+          <Field label="O que vai ser entregue">
+            <input required autoFocus maxLength={255} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
           </Field>
         </div>
-        {depot.data && (
+        <Field label="Peso (kg)">
+          <input type="number" required min={1} max={50000} step={1} value={form.weightKg}
+                 onChange={(event) => setForm({ ...form, weightKg: event.target.value })} />
+        </Field>
+        <Field label="Prioridade">
+          <select value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value as DeliveryPriority })}>
+            {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label="Receber a partir de">
+          <input type="time" required value={form.windowStart} onChange={(event) => setForm({ ...form, windowStart: event.target.value })} />
+        </Field>
+        <Field label="Receber até">
+          <input type="time" required value={form.windowEnd} onChange={(event) => setForm({ ...form, windowEnd: event.target.value })} />
+        </Field>
+      </div>
+      <div className="block form-destination">
+        <AddressField address={form.deliveryAddress} onChange={(deliveryAddress) => setForm((current) => ({ ...current, deliveryAddress }))}
+                      onFound={mark} />
+        <p className="muted small">Busque o endereço ou clique no mapa para marcar o destino.</p>
+        {depot.data ? (
           <Suspense fallback={<div className="location-picker" />}>
-            <LocationPicker depot={depot.data} position={position} onPick={(latitude, longitude) =>
-              setForm((current) => ({ ...current, deliveryLatitude: String(latitude), deliveryLongitude: String(longitude) }))} />
+            <LocationPicker depot={depot.data} position={position} onPick={mark} />
           </Suspense>
-        )}
+        ) : <div className="location-picker" />}
+        <details>
+          <summary>Digitar as coordenadas</summary>
+          <div className="form-grid">
+            <Field label="Latitude">
+              <input type="number" min={-90} max={90} step="any" value={form.deliveryLatitude}
+                     onChange={(event) => setForm({ ...form, deliveryLatitude: event.target.value })} />
+            </Field>
+            <Field label="Longitude">
+              <input type="number" min={-180} max={180} step="any" value={form.deliveryLongitude}
+                     onChange={(event) => setForm({ ...form, deliveryLongitude: event.target.value })} />
+            </Field>
+          </div>
+        </details>
       </div>
-      <ErrorMessage message={error} />
-      <div className="form-actions">
-        <button className="primary" type="submit" disabled={busy}>Salvar</button>
-        <button type="button" onClick={onClose}>Voltar</button>
-      </div>
+      <ErrorMessage message={error ?? depot.error ?? (unmarked && !position ? 'Marque o destino no mapa antes de salvar.' : null)} />
+      <footer>
+        <button type="button" disabled={busy} onClick={onClose}>Voltar</button>
+        <button className="primary" type="submit" disabled={busy}>{delivery ? 'Salvar' : 'Cadastrar entrega'}</button>
+      </footer>
     </form>
   );
 }

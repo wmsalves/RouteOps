@@ -4,15 +4,6 @@ export function isBackOffice(role: Role): boolean {
   return role === 'ADMIN' || role === 'OPERATOR';
 }
 
-/**
- * Próximo status oferecido na tela. CREATED fica de fora porque só a criação de uma rota planeja uma entrega.
- */
-export function nextDeliveryStatus(status: DeliveryStatus): DeliveryStatus | null {
-  if (status === 'PLANNED') return 'IN_TRANSIT';
-  if (status === 'IN_TRANSIT') return 'DELIVERED';
-  return null;
-}
-
 export function isFinished(status: DeliveryStatus): boolean {
   return status === 'DELIVERED' || status === 'FAILED' || status === 'CANCELLED';
 }
