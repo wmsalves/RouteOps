@@ -81,6 +81,7 @@ jobs:
       - name: Start the demo
         run: |
           metrics_token=$(openssl rand -hex 32)
+          echo "::add-mask::$metrics_token"
           echo "METRICS_TOKEN=$metrics_token" >> "$GITHUB_ENV"
           docker run --detach --name routeops --network host --env METRICS_TOKEN="$metrics_token" \
             --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" \
@@ -130,6 +131,7 @@ jobs:
       - name: Start the application without the demo
         run: |
           admin_password=$(openssl rand -hex 16)
+          echo "::add-mask::$admin_password"
           echo "E2E_ADMIN_PASSWORD=$admin_password" >> "$GITHUB_ENV"
           PGPASSWORD=routeops_dev psql --host localhost --username routeops --command "CREATE DATABASE e2e"
           docker run --detach --name routeops-e2e --network host --env PORT=10001 \
@@ -143,15 +145,15 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: e2e/package-lock.json
-      - name: Install the browser
+      - name: Install the test dependencies
         working-directory: e2e
-        run: |
-          npm ci
-          npx playwright install --with-deps --only-shell chromium
+        run: npm ci
       - name: Run the end-to-end tests
         working-directory: e2e
         env:
           E2E_BASE_URL: http://localhost:10001
+          # O Chrome que já vem na máquina do GitHub; baixar outro navegador levava três minutos.
+          E2E_CHANNEL: chrome
         run: npm test
       - name: Keep the screenshots and traces
         if: failure()
