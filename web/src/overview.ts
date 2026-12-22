@@ -73,6 +73,12 @@ export function nextStopIndex(route: RouteOverview): number {
   return route.stops.findIndex(isPending);
 }
 
+/** Rota do dia que ainda ocupa alguém: a que está na rua ou, sem nenhuma, a que ainda vai sair. */
+export function openRoute(routes: RouteOverview[], matches: (route: RouteOverview) => boolean): RouteOverview | null {
+  const mine = routes.filter(matches);
+  return mine.find((route) => route.status === 'IN_PROGRESS') ?? mine.find((route) => route.status === 'PLANNED') ?? null;
+}
+
 export type Alert =
   | { kind: 'late'; route: RouteOverview; stopIndex: number; minutes: number }
   | { kind: 'failed'; route: RouteOverview; stopIndex: number }

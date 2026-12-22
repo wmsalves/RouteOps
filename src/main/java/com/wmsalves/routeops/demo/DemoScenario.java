@@ -160,7 +160,9 @@ class DemoScenario {
         for (Route route : ROUTES) {
             Crew crew = route.crew();
             UUID userId = findOrCreateUser(crew.email(), Role.DRIVER, passwords).getId();
-            UUID driverId = driverService.create(userId, crew.driverName(), "CNH-" + crew.plate()).getId();
+            // Onze dígitos, como em uma CNH, mas baixos demais para serem de alguém.
+            String licenseNumber = "%011d".formatted(ROUTES.indexOf(route) + 1);
+            UUID driverId = driverService.create(userId, crew.driverName(), licenseNumber).getId();
             UUID vehicleId = vehicleService.create(crew.plate(), crew.model(), crew.capacityKg()).getId();
             plan(route, driverId, vehicleId);
         }

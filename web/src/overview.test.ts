@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, RouteOverview, StopOverview } from './api/types';
-import { alertsOf, formatDelay, nextStopIndex, routePulse, upcomingArrivals } from './overview';
+import { alertsOf, formatDelay, nextStopIndex, openRoute, routePulse, upcomingArrivals } from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -17,6 +17,20 @@ describe('routePulse', () => {
     expect(routePulse({ ...route(stop({ status: 'DELIVERED' }), stop({})), ...running })).toBe('on-time');
     expect(routePulse({ ...route(stop({ status: 'DELIVERED' }), stop({ status: 'FAILED' })), ...running })).toBe('finished');
     expect(routePulse({ ...route(stop({ status: 'PLANNED' })), status: 'PLANNED' })).toBe('waiting');
+  });
+});
+
+describe('openRoute', () => {
+  const of = (driverId: string, status: RouteOverview['status']) => ({ driverId, status }) as RouteOverview;
+  const ana = (candidate: RouteOverview) => candidate.driverId === 'ana';
+
+  it('prefere a rota na rua à que ainda vai sair e ignora as de outros', () => {
+    const running = of('ana', 'IN_PROGRESS');
+    expect(openRoute([of('bia', 'IN_PROGRESS'), of('ana', 'PLANNED'), running], ana)).toBe(running);
+  });
+
+  it('considera livre quem já concluiu a rota do dia', () => {
+    expect(openRoute([of('ana', 'COMPLETED'), of('ana', 'CANCELLED')], ana)).toBeNull();
   });
 });
 
