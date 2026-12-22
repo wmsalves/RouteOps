@@ -1,7 +1,9 @@
 package com.wmsalves.routeops.planning.infrastructure.web;
 
+import com.wmsalves.routeops.deliveries.infrastructure.web.DeliveryResponse;
 import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
 import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
+import com.wmsalves.routeops.planning.application.RouteEstimate;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
 import com.wmsalves.routeops.planning.application.RouteSuggestion;
 import com.wmsalves.routeops.planning.domain.model.PlannedStop;
@@ -71,6 +73,24 @@ public class RoutePlanController {
     @Operation(summary = "Get a route plan by ID; drivers can read only their own")
     RoutePlanResponse get(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
         return RoutePlanResponse.from(service.get(id, AuthenticatedDriver.userIdOf(authentication)));
+    }
+
+    @GetMapping("/{id}/deliveries")
+    @Operation(summary = "List the deliveries of a route plan in stop order")
+    List<DeliveryResponse> deliveries(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return service.deliveriesOf(id, AuthenticatedDriver.userIdOf(authentication)).stream()
+                .map(DeliveryResponse::from).toList();
+    }
+
+    @PostMapping("/estimates")
+    @Operation(summary = "Estimate arrivals, distance and load of a stop order without saving anything")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Route estimated"),
+            @ApiResponse(responseCode = "400", description = "Invalid request"),
+            @ApiResponse(responseCode = "404", description = "Delivery not found")
+    })
+    RouteEstimate estimate(@Valid @RequestBody RouteStopsRequest request) {
+        return service.estimate(request.deliveryIds());
     }
 
     @PostMapping("/route-suggestions")

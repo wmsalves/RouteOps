@@ -60,6 +60,13 @@ public class RoutePlanService {
                 RouteSchedule.of(stops, profile).distanceKm(), RouteSchedule.of(suggested, profile).distanceKm());
     }
 
+    /** Prevê horários, distância e carga da ordem recebida, sem salvar nada. */
+    @Transactional(readOnly = true)
+    public RouteEstimate estimate(List<UUID> deliveryIds) {
+        List<RouteStop> stops = stopsOf(deliveryIds);
+        return RouteEstimate.of(stops, RouteSchedule.of(stops, profile), profile.departure());
+    }
+
     private List<RouteStop> stopsOf(List<UUID> deliveryIds) {
         if (new HashSet<>(deliveryIds).size() != deliveryIds.size()) {
             throw new InvalidRoutePlanException("A delivery can appear only once in a route");
@@ -173,6 +180,12 @@ public class RoutePlanService {
         return driverService.findByUserId(driverUserId.get())
                 .map(driver -> repository.findByDriverId(driver.getId(), pageable))
                 .orElseGet(() -> Page.empty(pageable));
+    }
+
+    /** Entregas do plano, na ordem das paradas. */
+    @Transactional(readOnly = true)
+    public List<Delivery> deliveriesOf(UUID id, Optional<UUID> driverUserId) {
+        return deliveryService.getAll(get(id, driverUserId).getDeliveryIds());
     }
 
     @Transactional(readOnly = true)

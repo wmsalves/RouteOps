@@ -163,6 +163,7 @@ All dates are represented in UTC using ISO 8601.
 | `GET`   | `/api/v1/vehicles`, `/{id}`         | List vehicles or retrieve one                            | `ADMIN`, `OPERATOR`           |
 | `POST`  | `/api/v1/route-plans`               | Create a route plan                                      | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/route-plans`, `/{id}`      | List route plans or retrieve one                         | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `GET`   | `/api/v1/route-plans/{id}/deliveries` | List the deliveries of a plan in stop order            | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `POST`  | `/api/v1/deliveries`                | Create a delivery                                        | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |
@@ -207,8 +208,9 @@ Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `
 
 Every route leaves the depot already loaded and does not include the return. Arrival times come from the distance, an average speed, a service time per stop, and the delivery windows: a vehicle that arrives early waits for the window to open.
 
-For up to 50 `deliveryIds` in the body, one endpoint calculates without saving anything:
+Two endpoints calculate without saving anything, for up to 50 `deliveryIds` in the body:
 
+- `POST /api/v1/route-plans/estimates` returns the distance, load, and arrival of each stop for the received order, marking the late ones.
 - `POST /api/v1/route-plans/route-suggestions` returns a suggested order with the distance of both orders.
 
 The suggestion serves high priorities first, then normal, then low. Within each priority, avoiding late arrivals matters more than shortening the route, so a suggestion can be longer than the original order. The search is a heuristic (nearest neighbor and earliest deadline, improved by reversing and moving stops), so it does not guarantee the best order.

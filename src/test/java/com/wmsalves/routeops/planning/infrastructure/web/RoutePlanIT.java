@@ -383,6 +383,39 @@ class RoutePlanIT {
                 .andExpect(jsonPath("$.status").value("CREATED"));
     }
 
+    @Test
+    void shouldEstimateAnOrderAndStoreTheSamePredictionInThePlan() throws Exception {
+        String first = createDeliveryAt("-19.93", "HIGH");
+        String second = createDeliveryAt("-19.90", "HIGH");
+
+        String estimate = perform(post("/api/v1/route-plans/estimates")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deliveryIds\":[\"%s\",\"%s\"]}".formatted(first, second)), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loadKg").value(200))
+                .andExpect(jsonPath("$.stops[1].late").value(false))
+                .andReturn().getResponse().getContentAsString();
+        String arrival = JsonPath.read(estimate, "$.stops[1].arrival");
+
+        createPlan(driverId, first, second)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.stops[1].plannedArrival").value(arrival));
+    }
+
+    @Test
+    void shouldListThePlanDeliveriesInStopOrder() throws Exception {
+        String first = createDelivery();
+        String second = createDelivery();
+        String planId = planIdOf(createPlan(driverId, second, first));
+
+        perform(get("/api/v1/route-plans/{id}/deliveries", planId), driverToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(second))
+                .andExpect(jsonPath("$[1].id").value(first));
+        perform(get("/api/v1/route-plans/{id}/deliveries", planId), otherDriverToken)
+                .andExpect(status().isNotFound());
+    }
+
     private ResultActions suggest(String... deliveryIds) throws Exception {
         String idList = deliveryIds.length == 0 ? "[]" : "[\"" + String.join("\",\"", deliveryIds) + "\"]";
         return perform(post("/api/v1/route-plans/route-suggestions")
