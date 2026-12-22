@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
-import type { Delivery, Depot } from '../api/types';
+import type { Delivery, Depot, RoutePath } from '../api/types';
 import { routeLine } from '../rules';
 
 const ROUTE_COLOR = '#1f63c4';
@@ -31,12 +31,13 @@ interface RouteMapProps {
   /** Entregas mostradas no mapa mas fora da rota. */
   others?: Delivery[];
   onToggle?: (deliveryId: string) => void;
+  /** Traçado pelas ruas; sem ele, o mapa liga as paradas com linhas retas tracejadas. */
+  path?: RoutePath | null;
 }
 
 const NONE: Delivery[] = [];
 
-/** As linhas são retas entre as paradas, não o trajeto pelas ruas. */
-export default function RouteMap({ depot, stops, others = NONE, onToggle }: RouteMapProps) {
+export default function RouteMap({ depot, stops, others = NONE, onToggle, path = null }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef<L.LayerGroup | null>(null);
@@ -81,9 +82,10 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle }: Rout
     }
 
     group.clearLayers();
-    const line = routeLine(depot, stops);
-    L.polyline(line, { color: '#fff', weight: 9 }).addTo(group);
-    L.polyline(line, { color: ROUTE_COLOR, weight: 5 }).addTo(group);
+    const streets = path && !path.approximate ? path.points : null;
+    const line = streets ?? routeLine(depot, stops);
+    L.polyline(line, { color: '#fff', weight: 9, opacity: streets ? 1 : 0.7 }).addTo(group);
+    L.polyline(line, { color: ROUTE_COLOR, weight: 5, dashArray: streets ? undefined : '2 10' }).addTo(group);
     L.marker([depot.latitude, depot.longitude], {
       icon: L.divIcon({ className: 'map-depot', html: DEPOT_ICON, iconSize: [34, 34] }), keyboard: false, alt: depot.name,
     }).bindTooltip(textContent(depot.name)).addTo(group);
@@ -103,7 +105,7 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle }: Rout
     };
     others.forEach((delivery) => draw(delivery, null));
     stops.forEach((delivery, index) => draw(delivery, index + 1));
-  }, [depot, stops, others]);
+  }, [depot, stops, others, path]);
 
   return <div className="route-map" ref={container} role="region" aria-label="Mapa da rota" />;
 }

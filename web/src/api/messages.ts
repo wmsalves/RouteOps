@@ -10,6 +10,7 @@ const translations: [RegExp, string][] = [
   [/^The vehicle already has an open route plan/, 'Este veículo já tem uma rota aberta nesta data.'],
   [/^The load of (\d+) kg exceeds the vehicle capacity of (\d+) kg$/, 'A carga de $1 kg passa da capacidade do veículo, de $2 kg.'],
   [/^At least one delivery would arrive after its window ends$/, 'Pelo menos uma entrega chegaria depois do limite.'],
+  [/^A delivery changed while the route was calculated/, 'Uma entrega mudou enquanto a rota era calculada. Confira e tente de novo.'],
   [/^Every delivery must be delivered, failed or cancelled/, 'Encerre todas as entregas antes de concluir a rota.'],
   [/^A plan with deliveries already in transit cannot be cancelled$/, 'A rota já tem entregas em andamento e não pode ser cancelada.'],
   [/^This delivery was already rescheduled$/, 'Esta entrega já foi reagendada.'],

@@ -83,6 +83,14 @@ export interface RouteEstimate {
   departure: string;
   finish: string;
   stops: { deliveryId: string; arrival: string; late: boolean }[];
+  /** Verdadeiro quando os valores vêm da linha reta, e não das ruas. */
+  approximate: boolean;
+}
+
+export interface RoutePath {
+  /** Pares de latitude e longitude. */
+  points: [number, number][];
+  approximate: boolean;
 }
 
 export interface Depot {

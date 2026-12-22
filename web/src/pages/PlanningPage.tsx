@@ -4,15 +4,18 @@ import { api } from '../api/resources';
 import type { Delivery, RouteEstimate } from '../api/types';
 import { ErrorMessage, Field, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
+import { RouteSource } from '../components/RouteSource';
 import { formatDate, formatKg, formatKm, formatTime, toIsoDate } from '../labels';
 import { compareUrgency, moveItem } from '../rules';
 import { useAsync } from '../useAsync';
+import { useDebounced } from '../useDebounced';
 
 // Carregado sob demanda para o Leaflet não pesar nas telas que não mostram mapa.
 const RouteMap = lazy(() => import('../components/RouteMap'));
 
 /** Mesmo limite da API. */
 const MAX_STOPS = 50;
+const ESTIMATE_DELAY_MS = 350;
 
 function tomorrow(): string {
   const date = new Date();
@@ -41,7 +44,14 @@ export function PlanningPage() {
   const [created, setCreated] = useState<string | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const day = useAsync(async () => (date ? api.overview(date) : null), [date]);
-  const estimate = useAsync(async () => (order.length > 0 ? api.estimateRoute(order) : null), [order.join()]);
+  const orderKey = order.join();
+  const settledKey = useDebounced(orderKey, ESTIMATE_DELAY_MS);
+  const settledOrder = settledKey === '' ? [] : settledKey.split(',');
+  const estimate = useAsync(async () => (settledOrder.length > 0 ? api.estimateRoute(settledOrder) : null), [settledKey]);
+  // O traçado é um complemento do mapa: se falhar, as linhas retas continuam lá e o planejamento segue.
+  const path = useAsync(async () => (settledOrder.length > 0
+    ? { orderKey: settledKey, value: await api.routePath(settledOrder) } : null), [settledKey]);
+  const currentPath = path.data?.orderKey === orderKey ? path.data.value : null;
   const action = useAction();
 
   const busyRoutes = (day.data?.routes ?? []).filter((route) => route.status !== 'COMPLETED');
@@ -99,7 +109,7 @@ export function PlanningPage() {
   const problem = missing > 0 && !reference.loading
     ? 'Alguma entrega escolhida entrou em outra rota.' : routeProblem(estimate.data, stops, vehicle?.capacityKg ?? null);
   const pendingChoice = !driverId ? 'Escolha o motorista.' : !vehicleId ? 'Escolha o veículo.' : !date ? 'Escolha a data.' : null;
-  const cannotCreate = action.busy || estimate.loading || estimate.error !== null || stops.length === 0 || problem !== null
+  const cannotCreate = action.busy || estimate.loading || settledKey !== orderKey || estimate.error !== null || stops.length === 0 || problem !== null
     || pendingChoice !== null || busyDrivers.has(driverId) || busyVehicles.has(vehicleId);
 
   return (
@@ -167,9 +177,9 @@ export function PlanningPage() {
 
           <section className="panel flush planning-map" aria-label="Mapa">
             <Suspense fallback={<div className="route-map" />}>
-              <RouteMap depot={reference.data.depot} stops={stops} others={others} onToggle={toggle} />
+              <RouteMap depot={reference.data.depot} stops={stops} others={others} onToggle={toggle} path={currentPath} />
             </Suspense>
-            <p className="panel-note muted">Clique em um ponto para incluir ou retirar a entrega. Distâncias e horários são estimados.</p>
+            <p className="panel-note muted">Clique em um ponto para incluir ou retirar a entrega. <RouteSource path={currentPath} /></p>
           </section>
 
           <section className="panel flush planning-stops" aria-label="Paradas da rota">

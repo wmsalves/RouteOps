@@ -6,6 +6,7 @@ import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
 import { Icon } from '../components/Icon';
+import { RouteSource } from '../components/RouteSource';
 import { deliveryStatusLabels, formatDate, formatKm, formatTime, routePlanStatusLabels } from '../labels';
 import { isBackOffice, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync } from '../useAsync';
@@ -60,6 +61,7 @@ function PlanCard({ plan, reference, onChanged }: { plan: RoutePlan; reference: 
   const { role } = useSession();
   const [showMap, setShowMap] = useState(false);
   const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
+  const path = useAsync(async () => (showMap ? api.routePlanPath(plan.id) : null), [plan.id, showMap]);
   const action = useAction();
   const driver = reference?.drivers.find((candidate) => candidate.id === plan.driverId);
   const vehicle = reference?.vehicles.find((candidate) => candidate.id === plan.vehicleId);
@@ -100,9 +102,9 @@ function PlanCard({ plan, reference, onChanged }: { plan: RoutePlan; reference: 
       {showMap && reference && deliveries.data && (
         <div className="map-section">
           <Suspense fallback={<p className="muted">Carregando mapa…</p>}>
-            <RouteMap depot={reference.depot} stops={deliveries.data} />
+            <RouteMap depot={reference.depot} stops={deliveries.data} path={path.data} />
           </Suspense>
-          <p className="muted">Linhas retas entre as paradas, não o trajeto pelas ruas.</p>
+          <p className="muted"><RouteSource path={path.data} /></p>
         </div>
       )}
       <div className="actions">

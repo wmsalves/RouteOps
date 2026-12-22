@@ -10,7 +10,7 @@ RouteOps is a portfolio project for delivery operations: operators plan routes t
 - **Daily overview:** every route of the day on a time axis, with delays and failures highlighted.
 - **Access:** JWT authentication with three roles.
 
-Distances are straight lines multiplied by a road factor. The project does not yet use street routing, Kafka, Redis, or cloud infrastructure.
+Distances and paths follow the streets when an OSRM server is configured, and fall back to straight lines when it is not available. The project does not yet use Kafka, Redis, or cloud infrastructure.
 
 ## Architecture
 
@@ -134,7 +134,7 @@ npm run dev
 
 Open <http://localhost:5173>. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
 
-Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Lines between stops are straight, not the path along the streets.
+Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Solid lines follow the streets; dashed lines are straight, shown while the routing server has no answer.
 
 To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The session token is kept in `sessionStorage` and is lost when the tab closes.
 
@@ -232,12 +232,13 @@ Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `
 
 ### Schedule and stop order
 
-Every route leaves the depot already loaded and does not include the return. Arrival times come from the distance, an average speed, a service time per stop, and the delivery windows: a vehicle that arrives early waits for the window to open.
+Every route leaves the depot already loaded and does not include the return. Arrival times come from the travel time between stops, a service time per stop, and the delivery windows: a vehicle that arrives early waits for the window to open.
 
 Two endpoints calculate without saving anything, for up to 50 `deliveryIds` in the body:
 
 - `POST /api/v1/route-plans/estimates` returns the distance, load, and arrival of each stop for the received order, marking the late ones.
 - `POST /api/v1/route-plans/route-suggestions` returns a suggested order with the distance of both orders.
+- `POST /api/v1/route-plans/paths` returns the path to draw on a map, as latitude and longitude pairs; `GET /api/v1/route-plans/{id}/path` does the same for an existing plan.
 
 The suggestion serves high priorities first, then normal, then low. Within each priority, avoiding late arrivals matters more than shortening the route, so a suggestion can be longer than the original order. The search is a heuristic (nearest neighbor and earliest deadline, improved by reversing and moving stops), so it does not guarantee the best order.
 
@@ -247,7 +248,7 @@ The planning settings are environment variables:
 | ---------------------------------------------------- | -------------------------------- | --------------------------------------------- |
 | `DEPOT_NAME`, `DEPOT_LATITUDE`, `DEPOT_LONGITUDE`    | `CD Contagem`, -19.9530, -44.0150 | Where routes start                           |
 | `PLANNING_DEPARTURE_TIME`                            | `08:00`                          | When routes start                             |
-| `PLANNING_AVERAGE_SPEED_KMH`                         | `25`                             | Average speed between stops                   |
+| `PLANNING_AVERAGE_SPEED_KMH`                         | `25`                             | Average speed of the straight-line estimate   |
 | `PLANNING_ROAD_FACTOR`                               | `1.3`                            | Multiplies the straight line                  |
 | `PLANNING_SERVICE_TIME`                              | `PT10M`                          | Time spent at each stop                       |
 | `PLANNING_TIME_ZONE`                                 | `America/Sao_Paulo`              | Defines "today" and which stops are late      |
@@ -290,6 +291,17 @@ CREATED → PLANNED → IN_TRANSIT → DELIVERED
 
 A failure needs a reason: `RECIPIENT_ABSENT`, `REFUSED`, `ADDRESS_NOT_FOUND`, or `OTHER`. Rescheduling creates a new delivery with the same details and links it through `rescheduledAs`, so the original route keeps its real outcome.
 
+### Street routing
+
+Distances, times, and paths come from an [OSRM](https://project-osrm.org) server. When it is not configured, does not respond, or has too many calls waiting, the API uses the straight line multiplied by the road factor, at the average speed, and marks the answer with `approximate`. After a failure it waits 30 seconds before trying again.
+
+| Variable                 | Default                                       | Meaning                                                 |
+| ------------------------ | --------------------------------------------- | ------------------------------------------------------- |
+| `ROUTING_URL`            | empty; the public server in the `dev` profile | OSRM server; empty always uses the straight line        |
+| `ROUTING_TRAFFIC_FACTOR` | `1.5`                                         | Multiplies the times of OSRM, which assume free streets |
+
+The [public server](https://map.project-osrm.org/about.html) is a demonstration: it accepts at most one request per second and forbids heavy use. It receives the coordinates of the deliveries, so run your own server for real data. The `OUTBOUND_` variables below also apply here.
+
 ### Address search
 
 The API asks a [Nominatim](https://nominatim.org) server for the coordinates of an address, only when the user presses the search button. The browser never calls that server, so every user shares one cache and one rate limit.
@@ -324,6 +336,8 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - Delivery details are editable only until the delivery joins a plan, because weight, address, and window were used to validate the load and calculate the schedule.
 - A failed delivery is terminal and a retry is a new delivery, instead of reopening the first one, so past routes and their numbers never change.
 - Creating a plan locks the driver and vehicle rows, always in that order, so two simultaneous requests cannot book the same schedule. A partial unique index would also work in PostgreSQL, but the H2 database of the dev profile does not support it.
+- External services sit behind ports. Routing always has an answer, because an estimate is better than no planning, while address search reports that it is unavailable, because a guessed location would be wrong.
+- Creating a plan asks the routing server before opening the transaction, so a slow answer does not hold a connection or the row locks, and then checks that the deliveries did not change.
 - Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
 - JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.
 - `JWT_SECRET` has no default, so a deployment that forgets it fails at startup instead of signing tokens with a publicly known key.
@@ -332,8 +346,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Use road distances and paths from a routing provider.
-2. Publish a demonstration environment and add proof of delivery, live tracking, and a public tracking link.
-3. Add refresh tokens and token revocation.
-4. Add observability, idempotency, and richer operational metrics.
-5. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.
+1. Publish a demonstration environment and add proof of delivery, live tracking, and a public tracking link.
+2. Add refresh tokens and token revocation.
+3. Add observability, idempotency, and richer operational metrics.
+4. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.

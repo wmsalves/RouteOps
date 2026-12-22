@@ -12,6 +12,7 @@ import type {
   Page,
   Role,
   RouteEstimate,
+  RoutePath,
   RoutePlan,
   RouteSuggestion,
   User,
@@ -65,6 +66,9 @@ export const api = {
   createRoutePlan: (body: { driverId: string; vehicleId: string; plannedDate: string; deliveryIds: string[] }) =>
     request<RoutePlan>('/api/v1/route-plans', { method: 'POST', body }),
   routePlanDeliveries: (id: string) => request<Delivery[]>(`/api/v1/route-plans/${id}/deliveries`),
+  routePlanPath: (id: string) => request<RoutePath>(`/api/v1/route-plans/${id}/path`),
+  routePath: (deliveryIds: string[]) =>
+    request<RoutePath>('/api/v1/route-plans/paths', { method: 'POST', body: { deliveryIds } }),
   estimateRoute: (deliveryIds: string[]) =>
     request<RouteEstimate>('/api/v1/route-plans/estimates', { method: 'POST', body: { deliveryIds } }),
   suggestRouteOrder: (deliveryIds: string[]) =>
