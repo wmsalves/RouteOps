@@ -8,11 +8,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /** Resolve o primeiro acesso: criar usuários exige um ADMIN, e sem isto nenhum existiria. */
 @Component
+// Antes dos dados do perfil dev: eles criam usuários, e com algum usuário o administrador não seria criado.
+@Order(0)
 class InitialAdminBootstrap implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(InitialAdminBootstrap.class);
