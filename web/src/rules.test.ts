@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Delivery, Depot, RoutePlan } from './api/types';
-import { canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, moveItem, nextDeliveryStatus, routeLine, routePlanActions } from './rules';
+import {
+  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, moveItem, nextDeliveryStatus, routeLine, routePlanActions, vehicleKind,
+} from './rules';
 
 const plan = (status: RoutePlan['status']) => ({ status }) as RoutePlan;
 
@@ -81,4 +83,11 @@ describe('moveItem', () => {
     expect(moveItem(items, 0, -1)).toBe(items);
     expect(moveItem(items, 1, 2)).toBe(items);
   });
+});
+
+it('escolhe a ilustração pelo modelo do veículo', () => {
+  expect(vehicleKind('Fiat Strada')).toBe('pickup');
+  expect(vehicleKind('Renault Master')).toBe('truck');
+  expect(vehicleKind('Fiat Fiorino')).toBe('van');
+  expect(vehicleKind('Modelo novo')).toBe('van');
 });

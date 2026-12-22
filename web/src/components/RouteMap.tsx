@@ -1,12 +1,10 @@
 import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
 import type { Delivery, Depot, RoutePath } from '../api/types';
 import { routeLine } from '../rules';
+import { depotMarker, streetTiles, textContent } from './streets';
 
 const ROUTE_COLOR = '#1f63c4';
-const DEPOT_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" '
-  + 'stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l9-5 9 5v12M8 21v-8h8v8"/></svg>';
 
 function stopIcon(position: number | null, urgent: boolean) {
   const size = position === null ? 18 : 32;
@@ -15,13 +13,6 @@ function stopIcon(position: number | null, urgent: boolean) {
     html: position === null ? '' : String(position),
     iconSize: [size, size],
   });
-}
-
-/** O Leaflet trata strings como HTML; um elemento com texto impede que uma descrição vire código na página. */
-function textContent(text: string): HTMLElement {
-  const element = document.createElement('span');
-  element.textContent = text;
-  return element;
 }
 
 interface RouteMapProps {
@@ -49,10 +40,7 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
   useEffect(() => {
     if (!container.current) return;
     const instance = L.map(container.current);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(instance);
+    streetTiles().addTo(instance);
     map.current = instance;
     layers.current = L.layerGroup().addTo(instance);
     const resize = new ResizeObserver(() => instance.invalidateSize());
@@ -86,9 +74,7 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
     const line = streets ?? routeLine(depot, stops);
     L.polyline(line, { color: '#fff', weight: 9, opacity: streets ? 1 : 0.7 }).addTo(group);
     L.polyline(line, { color: ROUTE_COLOR, weight: 5, dashArray: streets ? undefined : '2 10' }).addTo(group);
-    L.marker([depot.latitude, depot.longitude], {
-      icon: L.divIcon({ className: 'map-depot', html: DEPOT_ICON, iconSize: [34, 34] }), keyboard: false, alt: depot.name,
-    }).bindTooltip(textContent(depot.name)).addTo(group);
+    depotMarker(depot).addTo(group);
 
     const draw = (delivery: Delivery, position: number | null) => {
       const label = `${position === null ? '' : `${position}. `}${delivery.description}, ${delivery.deliveryAddress}`;

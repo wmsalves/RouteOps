@@ -1,11 +1,9 @@
 import { lazy, Suspense, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { Delivery, Depot, Driver, RoutePlan, Vehicle } from '../api/types';
 import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
-import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { deliveryStatusLabels, formatDate, formatKm, formatTime, routePlanStatusLabels } from '../labels';
 import { isBackOffice, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
@@ -40,9 +38,7 @@ export function RoutePlansPage() {
 
   return (
     <>
-      <PageHeader title={backOffice ? 'Rotas' : 'Minhas rotas'} action={backOffice && (
-        <Link className="button primary" to="/planejar"><Icon name="add" size={18} />Planejar rota</Link>
-      )} />
+      <PageHeader title={backOffice ? 'Rotas' : 'Minhas rotas'} />
       <ErrorMessage message={plans.error ?? reference.error} />
       {plans.data && plans.data.content.length === 0 && !plans.loading && (
         <p className="empty">{backOffice ? 'Nenhuma rota criada ainda.' : 'Nenhuma rota atribuída a você.'}</p>

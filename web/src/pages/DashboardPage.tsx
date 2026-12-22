@@ -1,290 +1,204 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { DailyOverview, RouteOverview } from '../api/types';
-import { ErrorMessage, PageHeader, useAction } from '../components/common';
-import { Icon } from '../components/Icon';
-import { failureReasonLabels, formatKg, formatKm, formatLongDate, formatTime, priorityLabels } from '../labels';
+import { ErrorMessage, useAction } from '../components/common';
+import { Icon, type IconName } from '../components/Icon';
+import { RouteDialog } from '../components/RouteDialog';
+import { VehicleImage } from '../components/VehicleImage';
+import { failureReasonLabels, formatLongDate, formatTime } from '../labels';
 import {
-  alertsOf, countStops, formatDelay, minutesOf, positionOf, stopPositions, stopState, stopStateLabels, timeScale,
-  type Alert, type StopState,
+  alertsOf, deliveredCount, formatDelay, pendingCount, routePulse, routePulseLabels, upcomingArrivals, type Alert, type Arrival,
 } from '../overview';
-import { compareUrgency } from '../rules';
 import { useAsync } from '../useAsync';
 
-const REFRESH_INTERVAL_MS = 30_000;
-const WAITING_PREVIEW = 5;
+const DayMap = lazy(() => import('../components/DayMap'));
 
-/** Parada nula significa que a rota inteira está selecionada. */
-interface Selection {
-  planId: string;
-  stopIndex: number | null;
-}
+const REFRESH_INTERVAL_MS = 30_000;
+const ARRIVALS_SHOWN = 7;
 
 export function DashboardPage() {
   const overview = useAsync(() => api.overview(), []);
-  const waiting = useAsync(() => api.allWaitingDeliveries(), []);
-  const [highlight, setHighlight] = useState<StopState | null>(null);
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [openPlanId, setOpenPlanId] = useState<string | null>(null);
   const action = useAction();
-  const reloadOverview = overview.reload;
-  const reloadWaiting = waiting.reload;
+  const reload = overview.reload;
 
   useEffect(() => {
-    const timer = setInterval(() => { void reloadOverview(); void reloadWaiting(); }, REFRESH_INTERVAL_MS);
+    const timer = setInterval(() => void reload(), REFRESH_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [reloadOverview, reloadWaiting]);
+  }, [reload]);
 
   async function reschedule(deliveryId: string) {
     await action.run(() => api.rescheduleDelivery(deliveryId));
-    await Promise.all([reloadOverview(), reloadWaiting()]);
+    await reload();
   }
 
   const day = overview.data;
+  const open = day?.routes.find((route) => route.planId === openPlanId);
   return (
     <>
-      <PageHeader title={day ? formatLongDate(day.date) : 'Painel'}
-                  note={day?.now ? `Atualizado às ${formatTime(day.now)}` : undefined}
-                  action={<Link className="button primary" to="/planejar"><Icon name="add" size={18} />Planejar rota</Link>} />
-      <ErrorMessage message={overview.error ?? waiting.error ?? action.error} />
-      {!day && overview.loading && <div className="panel skeleton" aria-label="Carregando o painel" role="status" />}
-
-      {day && day.routes.length === 0 && (
-        <section className="panel empty-state">
-          <h2>Nenhuma rota para hoje</h2>
-          <p>Escolha as entregas, o motorista e o veículo para montar a primeira. O andamento aparece aqui.</p>
-        </section>
-      )}
-
-      {day && day.routes.length > 0 && (
-        <>
-          <Progress day={day} highlight={highlight}
-                    onHighlight={(state) => setHighlight(state === highlight ? null : state)} />
-          <div className="dashboard-columns">
-            <Timeline day={day} highlight={highlight} selection={selection} onSelect={setSelection} />
-            <Alerts alerts={alertsOf(day)} busy={action.busy} onShow={setSelection}
-                    onReschedule={(id) => void reschedule(id)} />
+      <h1 className="visually-hidden">Painel</h1>
+      <ErrorMessage message={overview.error} />
+      {!day && overview.loading && <div className="card skeleton" aria-label="Carregando o painel" role="status" />}
+      {day && (
+        <div className="dashboard">
+          <Operation day={day} onOpen={setOpenPlanId} />
+          <div className="dashboard-stack">
+            <Today day={day} />
+            <Alerts alerts={alertsOf(day)} onOpen={setOpenPlanId} />
           </div>
-        </>
+          <Arrivals arrivals={upcomingArrivals(day, ARRIVALS_SHOWN)} onOpen={setOpenPlanId} />
+          <Routes routes={day.routes} onOpen={setOpenPlanId} />
+        </div>
       )}
-
-      {day && day.routes.length === 0 && day.urgentWaitingDeliveries > 0 && (
-        <Alerts alerts={alertsOf(day)} busy={action.busy} onShow={setSelection} onReschedule={() => {}} />
-      )}
-
-      {waiting.data && waiting.data.length > 0 && (
-        <section className="panel">
-          <div className="panel-title">
-            <h2>Sem rota</h2>
-            <Link to="/planejar">
-              {waiting.data.length === 1 ? 'Ver a entrega' : `Ver as ${waiting.data.length} entregas`}
-            </Link>
-          </div>
-          <div className="table-scroll">
-            <table>
-              <thead><tr><th>Entrega</th><th>Destino</th><th>Janela</th><th className="number">Peso</th><th>Prioridade</th></tr></thead>
-              <tbody>
-                {[...waiting.data].sort(compareUrgency).slice(0, WAITING_PREVIEW).map((delivery) => (
-                  <tr key={delivery.id}>
-                    <th scope="row">{delivery.description}</th>
-                    <td>{delivery.deliveryAddress}</td>
-                    <td>{formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}</td>
-                    <td className="number">{formatKg(delivery.weightKg)}</td>
-                    <td>{delivery.priority === 'HIGH' ? <span className="tag-urgent">Urgente</span> : priorityLabels[delivery.priority]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      {open && (
+        <RouteDialog key={open.planId} route={open} busy={action.busy} error={action.error}
+                     onReschedule={(id) => void reschedule(id)} onClose={() => setOpenPlanId(null)} />
       )}
     </>
   );
 }
 
-const PROGRESS_ORDER: StopState[] = ['done', 'transit', 'late', 'failed', 'planned'];
-
-function Progress({ day, highlight, onHighlight }: {
-  day: DailyOverview;
-  highlight: StopState | null;
-  onHighlight: (state: StopState) => void;
+function Card({ icon, title, aside, className = '', children }: {
+  icon: IconName; title: string; aside?: ReactNode; className?: string; children: ReactNode;
 }) {
-  const counts = countStops(day.routes);
-  const total = PROGRESS_ORDER.reduce((sum, state) => sum + counts[state], 0);
-  const present = PROGRESS_ORDER.filter((state) => counts[state] > 0);
   return (
-    <section className="panel progress" aria-label="Situação das entregas de hoje">
-      <div className="panel-title">
-        <h2>{counts.done} de {total} {total === 1 ? 'entrega concluída' : 'entregas concluídas'}</h2>
-        <span className="muted">Clique em uma situação para destacá-la nas rotas</span>
+    <section className={`card ${className}`} aria-label={title}>
+      <header><span className="tile"><Icon name={icon} /></span><h2>{title}</h2>{aside}</header>
+      {children}
+    </section>
+  );
+}
+
+function sumOf(day: DailyOverview, count: (route: RouteOverview) => number): number {
+  return day.routes.reduce((sum, route) => sum + count(route), 0);
+}
+
+function Operation({ day, onOpen }: { day: DailyOverview; onOpen: (planId: string) => void }) {
+  const stops = sumOf(day, (route) => route.stops.length);
+  const delivered = sumOf(day, deliveredCount);
+  const percent = stops === 0 ? 0 : Math.round((delivered / stops) * 100);
+  return (
+    <Card icon="routes" title="Operação de hoje" className="operation" aside={<span className="pill">{formatLongDate(day.date)}</span>}>
+      <Suspense fallback={<div className="route-map day-map" />}><DayMap routes={day.routes} onOpen={onOpen} /></Suspense>
+      <div className="block">
+        <div className="line"><h3>Entregas concluídas</h3><span className="muted small">{delivered} de {stops}</span></div>
+        <div className="day-progress">
+          <div className="track" aria-hidden="true">
+            <div className="track-fill" style={{ width: `${percent}%` }} />
+            <span className="track-knob" style={{ left: `${percent}%` }}><Icon name="vehicles" size={16} /></span>
+          </div>
+          <strong className="figure">{percent}%</strong>
+        </div>
       </div>
-      <div className="progress-bar" aria-hidden="true">
-        {present.map((state) => <div key={state} className={`fill-${state}`} style={{ flexGrow: counts[state] }} />)}
-      </div>
-      <div className="actions">
-        {present.map((state) => (
-          <button key={state} type="button" className="filter" aria-pressed={highlight === state} onClick={() => onHighlight(state)}>
-            <span className={`dot fill-${state}`} />{stopStateLabels[state]}<strong>{counts[state]}</strong>
-          </button>
+    </Card>
+  );
+}
+
+function Today({ day }: { day: DailyOverview }) {
+  const running = day.routes.filter((route) => route.status === 'IN_PROGRESS').length;
+  return (
+    <Card icon="dashboard" title="Resumo">
+      <div className="row"><RowText icon="vehicles" title="Rotas em andamento">De {day.routes.length} no dia</RowText>
+        <strong className="figure">{running}</strong></div>
+      <div className="row"><RowText icon="deliveries" title="Paradas restantes">Nas rotas de hoje</RowText>
+        <strong className="figure">{sumOf(day, pendingCount)}</strong></div>
+      <Link className="row" to="/planejar"><RowText icon="waiting" title="Entregas sem rota">Aguardando planejamento</RowText>
+        <strong className="figure">{day.waitingDeliveries}</strong></Link>
+    </Card>
+  );
+}
+
+function RowText({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
+  return (
+    <>
+      <span className={`tile tile-${icon}`}><Icon name={icon} /></span>
+      <span className="row-text"><strong>{title}</strong><span className="muted small">{children}</span></span>
+    </>
+  );
+}
+
+function Arrivals({ arrivals, onOpen }: { arrivals: Arrival[]; onOpen: (planId: string) => void }) {
+  return (
+    <Card icon="late" title="Próximas chegadas" className="arrivals">
+      {arrivals.length === 0 && <p className="block muted">Nenhuma chegada prevista para o resto do dia.</p>}
+      <ol>
+        {arrivals.map(({ route, stop }) => (
+          <li key={stop.deliveryId}>
+            <button type="button" onClick={() => onOpen(route.planId)}>
+              <span className="row-text"><strong>{stop.description}</strong>
+                <span className="muted small">{route.driverName}, {stop.address}</span></span>
+              <strong>{formatTime(stop.plannedArrival!)}</strong>
+            </button>
+          </li>
         ))}
-      </div>
-    </section>
+      </ol>
+    </Card>
   );
 }
 
-function describeRoutes(routes: RouteOverview[]): string {
-  const count = (status: RouteOverview['status']) => routes.filter((route) => route.status === status).length;
-  const parts: [number, string, string][] = [
-    [count('IN_PROGRESS'), 'em andamento', 'em andamento'],
-    [count('COMPLETED'), 'concluída', 'concluídas'],
-    [count('PLANNED'), 'a iniciar', 'a iniciar'],
-  ];
-  return parts.filter(([total]) => total > 0).map(([total, one, many]) => `${total} ${total === 1 ? one : many}`).join(', ');
-}
-
-function Timeline({ day, highlight, selection, onSelect }: {
-  day: DailyOverview;
-  highlight: StopState | null;
-  selection: Selection | null;
-  onSelect: (selection: Selection) => void;
-}) {
-  const scale = timeScale(day);
-  const hours: number[] = [];
-  for (let hour = scale.start + 60; hour < scale.end; hour += 120) hours.push(hour);
-  const now = day.now ? positionOf(minutesOf(day.now), scale) : null;
-  const selected = day.routes.find((route) => route.planId === selection?.planId);
-
+function Alerts({ alerts, onOpen }: { alerts: Alert[]; onOpen: (planId: string) => void }) {
   return (
-    <section className="panel timeline" aria-label="Rotas de hoje">
-      <div className="panel-title">
-        <h2>Rotas de hoje</h2>
-        <span className="muted">{describeRoutes(day.routes)}</span>
-      </div>
-      <div className="table-scroll">
-        <div className="timeline-grid">
-          <div className="timeline-hours" aria-hidden="true">
-            {hours.map((hour) => <span key={hour} style={{ left: `${positionOf(hour, scale)}%` }}>{hour / 60}h</span>)}
-          </div>
-          <div className="timeline-lines" aria-hidden="true">
-            {hours.map((hour) => <div key={hour} style={{ left: `${positionOf(hour, scale)}%` }} />)}
-            {now !== null && now >= 0 && now <= 100 && <div className="timeline-now" style={{ left: `${now}%` }} />}
-          </div>
-          {day.routes.map((route) => {
-            const positions = stopPositions(route.stops, scale);
-            const reached = route.stops.reduce((last, stop, index) => (['done', 'failed'].includes(stopState(stop)) ? index : last), 0);
-            const isSelected = route.planId === selection?.planId;
-            return (
-              <div key={route.planId} className={`timeline-route${isSelected ? ' selected' : ''}`}>
-                <button type="button" className="timeline-driver" aria-pressed={isSelected && selection?.stopIndex === null}
-                        onClick={() => onSelect({ planId: route.planId, stopIndex: null })}>
-                  <strong>{route.driverName}</strong>
-                  <span className="muted">{route.vehicleModel} {route.plate}</span>
-                </button>
-                <div className="timeline-track">
-                  <div className="track" style={{ left: `${positions[0]}%`, width: `${positions[positions.length - 1] - positions[0]}%` }} />
-                  <div className="track track-done" style={{ left: `${positions[0]}%`, width: `${positions[reached] - positions[0]}%` }} />
-                  {route.stops.map((stop, index) => {
-                    const state = stopState(stop);
-                    const label = `Parada ${index + 1}, ${stop.description}, ${stopStateLabels[state]}`;
-                    return (
-                      <button key={stop.deliveryId} type="button" title={label} aria-label={label}
-                              className={`stop stop-${state}${highlight && highlight !== state ? ' dimmed' : ''}`}
-                              aria-pressed={isSelected && selection?.stopIndex === index}
-                              style={{ left: `${positions[index]}%` }}
-                              onClick={() => onSelect({ planId: route.planId, stopIndex: index })}>
-                        {index + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <div className="timeline-detail" aria-live="polite">
-        {selected ? <Detail route={selected} stopIndex={selection?.stopIndex ?? null} />
-          : <span className="muted">Clique em uma rota ou parada para ver os detalhes.</span>}
-      </div>
-    </section>
-  );
-}
-
-function Detail({ route, stopIndex }: { route: RouteOverview; stopIndex: number | null }) {
-  const nextIndex = route.stops.findIndex((stop) => ['transit', 'late', 'planned'].includes(stopState(stop)));
-  const index = stopIndex ?? nextIndex;
-  const stop = route.stops[index];
-  const done = route.stops.filter((candidate) => candidate.status === 'DELIVERED').length;
-  return (
-    <>
-      <div>
-        <strong>{route.driverName}, {route.vehicleModel} {route.plate}</strong>
-        <div>
-          {!stop && 'Todas as paradas foram encerradas.'}
-          {stop && `${stopIndex === null ? 'Próxima parada' : `Parada ${index + 1}`}: ${stop.description}, ${stop.address}`}
-          {stop?.plannedArrival && `, prevista para ${formatTime(stop.plannedArrival)}`}
-          {stop && `. ${stopStateLabels[stopState(stop)]}${stop.failureReason ? `: ${failureReasonLabels[stop.failureReason].toLowerCase()}` : ''}.`}
-        </div>
-      </div>
-      <div>{done} de {route.stops.length} entregues{route.distanceKm !== null && `, rota de ${formatKm(route.distanceKm)}`}</div>
-    </>
-  );
-}
-
-function Alerts({ alerts, busy, onShow, onReschedule }: {
-  alerts: Alert[];
-  busy: boolean;
-  onShow: (selection: Selection) => void;
-  onReschedule: (deliveryId: string) => void;
-}) {
-  return (
-    <section className="panel alerts" aria-label="Precisa de atenção">
-      <h2>Precisa de atenção</h2>
-      {alerts.length === 0 && <p className="muted">Tudo em dia. Atrasos e insucessos aparecem aqui.</p>}
+    <Card icon="alert" title="Precisa de atenção" aside={alerts.length > 0 && <span className="pill pill-late">{alerts.length}</span>}>
+      {alerts.length === 0 && <p className="block muted">Tudo em dia. Atrasos e insucessos aparecem aqui.</p>}
       {alerts.map((alert) => {
         if (alert.kind === 'urgent') {
           return (
-            <article key="urgent" className="alert alert-urgent">
-              <Icon name="urgent" size={24} />
-              <div>
-                <h3>{alert.count === 1 ? '1 entrega urgente sem rota' : `${alert.count} entregas urgentes sem rota`}</h3>
-                <Link className="button" to="/planejar">Planejar agora</Link>
-              </div>
-            </article>
+            <Link key="urgent" className="row" to="/planejar">
+              <RowText icon="urgent" title={alert.count === 1 ? '1 urgente sem rota' : `${alert.count} urgentes sem rota`}>
+                Planejar agora
+              </RowText>
+              <Icon name="next" />
+            </Link>
           );
         }
-        const stop = alert.route.stops[alert.stopIndex];
-        const show = () => onShow({ planId: alert.route.planId, stopIndex: alert.stopIndex });
-        if (alert.kind === 'late') {
-          return (
-            <article key={`late-${alert.route.planId}`} className="alert alert-late">
-              <Icon name="late" size={24} />
-              <div>
-                <h3>Rota de {alert.route.driverName} atrasada {formatDelay(alert.minutes)}</h3>
-                <p>
-                  Parada {alert.stopIndex + 1}, {stop.description}, prevista para {formatTime(stop.plannedArrival!)}
-                  {alert.others === 1 && '. Outra parada também atrasou'}
-                  {alert.others > 1 && `. Outras ${alert.others} também atrasaram`}.
-                </p>
-                <button type="button" onClick={show}>Ver na rota</button>
-              </div>
-            </article>
-          );
-        }
+        const { route, stopIndex } = alert;
+        const stop = route.stops[stopIndex];
         return (
-          <article key={stop.deliveryId} className="alert alert-failed">
-            <Icon name="failed" size={24} />
-            <div>
-              <h3>{stop.failureReason ? failureReasonLabels[stop.failureReason] : 'Insucesso'}</h3>
-              <p>Parada {alert.stopIndex + 1} de {alert.route.driverName}, {stop.description}, {stop.address}.</p>
-              <div className="actions">
-                <button type="button" disabled={busy} onClick={() => onReschedule(stop.deliveryId)}>Reagendar</button>
-                <button type="button" onClick={show}>Ver na rota</button>
-              </div>
-            </div>
-          </article>
+          <button key={`${alert.kind}-${stop.deliveryId}`} type="button" className="row" onClick={() => onOpen(route.planId)}>
+            {alert.kind === 'late' ? (
+              <RowText icon="late" title={route.driverName}>
+                {formatDelay(alert.minutes)} de atraso na parada {stopIndex + 1}
+              </RowText>
+            ) : (
+              <RowText icon="failed" title={stop.failureReason ? failureReasonLabels[stop.failureReason] : 'Insucesso'}>
+                {stop.description}, {stop.address}
+              </RowText>
+            )}
+            <Icon name="next" />
+          </button>
         );
       })}
-    </section>
+    </Card>
+  );
+}
+
+function Routes({ routes, onOpen }: { routes: RouteOverview[]; onOpen: (planId: string) => void }) {
+  return (
+    <Card icon="vehicles" title="Rotas de hoje" className="day-routes">
+      {routes.length === 0 ? (
+        <div className="block empty-routes">
+          <p>Nenhuma rota para hoje. Escolha as entregas, o motorista e o veículo para montar a primeira.</p>
+          <Link className="button primary" to="/planejar">Planejar rota</Link>
+        </div>
+      ) : (
+        <div className="route-cards">
+          {routes.map((route) => {
+            const pulse = routePulse(route);
+            return (
+              <button key={route.planId} type="button" className="route-card" onClick={() => onOpen(route.planId)}>
+                <VehicleImage model={route.vehicleModel} />
+                <span className="line"><strong>{route.driverName}</strong>
+                  <span className="muted small">{deliveredCount(route)}/{route.stops.length}</span></span>
+                <span className="track" aria-hidden="true">
+                  <span className="track-fill" style={{ width: `${(deliveredCount(route) / route.stops.length) * 100}%` }} />
+                </span>
+                <span className={`pill pill-${pulse}`}>{routePulseLabels[pulse]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 }
