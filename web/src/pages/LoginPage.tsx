@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api/resources';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, useAction } from '../components/common';
 import { RowText } from '../components/Card';
@@ -18,6 +20,7 @@ export function LoginPage() {
 
 function DemoLogin() {
   const { loginToDemo } = useAuth();
+  const navigate = useNavigate();
   const { error, busy, run } = useAction();
 
   return (
@@ -33,6 +36,10 @@ function DemoLogin() {
       </button>
       <button className="row" type="button" disabled={busy} onClick={() => void run(() => loginToDemo('DRIVER'))}>
         <RowText icon="vehicles" title="Entrar como motorista">Faça as entregas da rota, uma por vez</RowText><Icon name="next" />
+      </button>
+      <button className="row" type="button" disabled={busy}
+              onClick={() => void run(async () => navigate(`/rastreio/${(await api.demoTracking()).code}`))}>
+        <RowText icon="deliveries" title="Acompanhar uma entrega">Veja o que o destinatário vê, sem login</RowText><Icon name="next" />
       </button>
       <ErrorMessage message={error} />
       <p className="muted small">

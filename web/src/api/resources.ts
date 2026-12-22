@@ -16,6 +16,7 @@ import type {
   RoutePath,
   RoutePlan,
   RouteSuggestion,
+  Tracking,
   User,
   Vehicle,
 } from './types';
@@ -28,6 +29,12 @@ export const api = {
   demoStatus: () => request<{ enabled: boolean }>('/api/v1/demo'),
   loginToDemo: (role: DemoRole) =>
     request<{ accessToken: string }>('/api/v1/demo/sessions', { method: 'POST', body: { role } }),
+
+  demoTracking: () => request<{ code: string }>('/api/v1/demo/tracking', { method: 'POST', anonymous: true }),
+
+  trackingLink: (deliveryId: string) =>
+    request<{ code: string }>(`/api/v1/deliveries/${deliveryId}/tracking-link`, { method: 'POST' }),
+  track: (code: string) => request<Tracking>(`/api/v1/tracking/${encodeURIComponent(code)}`, { anonymous: true }),
 
   listDeliveries: (params: { page?: number; size?: number; status?: DeliveryStatus | ''; priority?: DeliveryPriority | '' }) =>
     request<Page<Delivery>>(`/api/v1/deliveries${queryString(params)}`),

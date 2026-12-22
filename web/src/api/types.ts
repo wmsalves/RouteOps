@@ -27,6 +27,21 @@ export interface DeliveryDetails {
   windowEnd: string;
 }
 
+/** O que o destinatário vê, sem login. */
+export interface Tracking {
+  description: string;
+  status: DeliveryStatus;
+  date: string | null;
+  expectedFrom: string | null;
+  expectedUntil: string | null;
+  late: boolean;
+  /** Nulo enquanto a rota não saiu. */
+  stopsBefore: number | null;
+  failureReason: FailureReason | null;
+  newAttempt: boolean;
+  finishedAt: string | null;
+}
+
 export interface ProofOfDelivery {
   receivedBy: string;
   /** Caminho SVG em um quadro de 300 por 120. */
