@@ -18,6 +18,7 @@ const paths = {
   alert: <path d="M12 4l9 16H3zM12 10v4M12 17v.01" />,
   waiting: <path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1.500 3h5l1.500-3h5" />,
   next: <path d="M9 5l7 7-7 7" />,
+  previous: <path d="M15 5l-7 7 7 7" />,
   navigate: <path d="M20 4L4 11l7 2 2 7z" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   done: <><circle cx="12" cy="12" r="9" /><path d="M8 12.500l2.700 2.700L16 9.500" /></>,

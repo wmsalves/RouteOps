@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Delivery, Depot, RoutePlan } from './api/types';
 import {
-  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, currentPlan, moveItem, nextDeliveryStatus,
+  canCancelDelivery, canEditDelivery, canRescheduleDelivery, compareUrgency, currentPlan, groupPlans, moveItem, nextDeliveryStatus,
   routeLine, routePlanActions, vehicleKind,
 } from './rules';
+import { formatDay } from './labels';
 
 const plan = (status: RoutePlan['status']) => ({ status }) as RoutePlan;
 
@@ -41,6 +42,34 @@ describe('currentPlan', () => {
     const next = dated('PLANNED', '2026-03-11');
     expect(currentPlan([dated('PLANNED', '2026-03-12'), next, dated('COMPLETED', '2026-03-10')])).toBe(next);
     expect(currentPlan([dated('COMPLETED', '2026-03-10'), dated('CANCELLED', '2026-03-11')])).toBeNull();
+  });
+});
+
+describe('groupPlans', () => {
+  const dated = (status: RoutePlan['status'], plannedDate: string) => ({ status, plannedDate }) as RoutePlan;
+
+  it('separa pelo que falta fazer, com as abertas mais próximas e as encerradas mais recentes primeiro', () => {
+    const groups = groupPlans([
+      dated('COMPLETED', '2026-03-08'), dated('PLANNED', '2026-03-12'), dated('CANCELLED', '2026-03-09'),
+      dated('PLANNED', '2026-03-11'), dated('IN_PROGRESS', '2026-03-10'),
+    ]);
+    expect(groups.map((group) => [group.title, group.plans.map((item) => item.plannedDate)])).toEqual([
+      ['Em andamento', ['2026-03-10']],
+      ['A iniciar', ['2026-03-11', '2026-03-12']],
+      ['Encerradas', ['2026-03-09', '2026-03-08']],
+    ]);
+  });
+
+  it('não mostra grupo vazio', () => {
+    expect(groupPlans([])).toEqual([]);
+  });
+});
+
+describe('formatDay', () => {
+  it('usa o nome do dia só para os vizinhos de hoje, inclusive na virada do mês', () => {
+    const today = new Date(2026, 2, 31, 23, 30);
+    expect(['2026-03-30', '2026-03-31', '2026-04-01', '2026-04-02'].map((day) => formatDay(day, today)))
+      .toEqual(['Ontem', 'Hoje', 'Amanhã', '02/04/2026']);
   });
 });
 
