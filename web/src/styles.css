@@ -294,22 +294,22 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .next-stop-actions > p { padding: 0.2rem 0.4rem; font-weight: 600; }
 .next-stop-actions button:not(.link), .next-stop-actions .button { min-height: 56px; border-radius: 16px; font-size: 1.05rem; }
 
-/* Rotas */
-.routes { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); align-items: start; gap: 1rem; }
-.routes-list { display: grid; gap: 1rem; }
-.routes-list .vehicle-image { width: 60px; height: 40px; }
-.routes-list .row[aria-current] { box-shadow: inset 0 0 0 2px var(--brand); }
-.routes-back { display: none; }
-.route-details > header .vehicle-image { width: 96px; height: 60px; }
-.route-details > header > div { flex: 1; min-width: 0; }
+/* Lista de um lado e o item escolhido do outro. No celular, um de cada vez. */
+.split { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); align-items: start; gap: 1rem; }
+.split-list { display: grid; gap: 1rem; }
+.split-list .vehicle-image { width: 60px; height: 40px; }
+.split-list .row[aria-current] { box-shadow: inset 0 0 0 2px var(--brand); }
+.split-back { display: none; }
+.split-detail > header .vehicle-image { width: 96px; height: 60px; }
+.split-detail > header > div { flex: 1; min-width: 0; }
 .route-details-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 0.7rem; margin-top: 0.7rem; }
 .route-details .route-map { height: 420px; }
 .route-details .map-section p { padding: 0 0.4rem; }
 .route-details ol { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
 .route-stop { display: flex; align-items: center; gap: 0.75rem; }
 .route-details li .actions { margin-top: 0.6rem; }
-.route-details footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; padding-top: 0.7rem; }
-.route-details footer p { flex: 1 1 240px; padding: 0 0.4rem; }
+.split-detail footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; padding-top: 0.7rem; }
+.split-detail footer p { flex: 1 1 240px; padding: 0 0.4rem; }
 .map-section { display: grid; gap: 0.35rem; }
 
 /* Mapa: isolate mantém os painéis do Leaflet, de z-index alto, abaixo do restante da página. */
@@ -370,12 +370,12 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
   .day-stops { max-height: none; }
 }
 @media (max-width: 800px) {
-  .routes { grid-template-columns: minmax(0, 1fr); }
-  .routes:not(.routes-chosen) .route-details, .routes-chosen .routes-list { display: none; }
-  .routes-list .row[aria-current] { box-shadow: none; }
-  .route-details > header .vehicle-image { width: 64px; height: 42px; }
-  .routes-back { display: flex; margin-bottom: 0.7rem; border: 0; }
-  .route-details footer button { flex: 1 1 auto; min-height: 48px; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .split:not(.split-open) .split-detail, .split-open .split-list { display: none; }
+  .split-list .row[aria-current] { box-shadow: none; }
+  .split-detail > header .vehicle-image { width: 64px; height: 42px; }
+  .split-back { display: flex; margin-bottom: 0.7rem; border: 0; }
+  .split-detail footer button { flex: 1 1 auto; min-height: 48px; }
   .planning { grid-template-columns: minmax(0, 1fr); height: auto; }
   .planning-map { order: -1; }
   .planning-map .route-map { flex: none; height: 240px; }
