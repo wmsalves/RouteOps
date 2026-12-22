@@ -119,7 +119,7 @@ jobs:
           start=$SECONDS
           until curl --silent --fail --max-time 5 --output /dev/null http://localhost:10000/actuator/health/readiness; do
             test "$(docker inspect --format '{{.State.Running}}' routeops)" = true
-            test $((SECONDS - start)) -lt 420
+            test $((SECONDS - start)) -lt 120
             sleep 1
           done
           {

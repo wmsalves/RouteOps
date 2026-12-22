@@ -142,7 +142,7 @@ Then open `http://localhost:8080`. The demo needs an empty database; `--network 
    - `DB_URL`: `jdbc:postgresql://<host>/<database>?sslmode=require`
    - `DB_USERNAME` and `DB_PASSWORD`: the role and its password
 
-Render generates `JWT_SECRET` and deploys each push to `main` after the CI checks pass. The free plan suspends the application after 15 minutes without visits, so the next visitor waits for it to start. Do not keep it awake with a monitoring service: the database would never rest, and would use up its free hours before the end of the month.
+Render generates `JWT_SECRET` and deploys each push to `main` after the CI checks pass. The free plan suspends the application after 15 minutes without visits, so the next visitor waits for it to start. That takes about a minute: the build runs the application once and stores what Java learned from it, which cut the startup from 228 to 52 seconds with 512 MB and a tenth of a CPU. CI repeats this measurement and fails above two minutes. Do not keep it awake with a monitoring service: the database would never rest, and would use up its free hours before the end of the month.
 
 ## Run tests
 
