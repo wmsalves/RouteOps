@@ -25,10 +25,13 @@ const MAX_PAGE_SIZE = 100;
 
 export const api = {
   login: (email: string, password: string) =>
-    request<{ accessToken: string }>('/api/v1/auth/login', { method: 'POST', body: { email, password } }),
-  demoStatus: () => request<{ enabled: boolean }>('/api/v1/demo'),
+    request<{ accessToken: string }>('/api/v1/auth/login', { method: 'POST', body: { email, password }, anonymous: true }),
+  renewSession: () => request<{ accessToken: string }>('/api/v1/auth/refresh', { method: 'POST', anonymous: true }),
+  logout: () => request<void>('/api/v1/auth/logout', { method: 'POST', anonymous: true }),
+  logoutOthers: () => request<void>('/api/v1/auth/logout-others', { method: 'POST' }),
+  demoStatus: () => request<{ enabled: boolean }>('/api/v1/demo', { anonymous: true }),
   loginToDemo: (role: DemoRole) =>
-    request<{ accessToken: string }>('/api/v1/demo/sessions', { method: 'POST', body: { role } }),
+    request<{ accessToken: string }>('/api/v1/demo/sessions', { method: 'POST', body: { role }, anonymous: true }),
 
   demoTracking: () => request<{ code: string }>('/api/v1/demo/tracking', { method: 'POST', anonymous: true }),
 

@@ -1,10 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { configureClient } from '../api/client';
+import { ApiError, configureClient } from '../api/client';
 import { api } from '../api/resources';
 import type { DemoRole } from '../api/types';
 import { isExpired, parseToken, type Session } from './token';
 
 const STORAGE_KEY = 'routeops.token';
+/** Fica marcado enquanto a API não confirma a saída, para a próxima visita não reabrir a sessão pelo cookie. */
+const LEAVING_KEY = 'routeops.leaving';
+
+/** Nulo quando não há sessão para renovar. Uma falha de rede é um erro, e não o fim da sessão. */
+async function renewToken(): Promise<string | null> {
+  try {
+    return (await api.renewSession()).accessToken;
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 401) return null;
+    throw failure;
+  }
+}
+
+async function endSession(): Promise<void> {
+  localStorage.setItem(LEAVING_KEY, '1');
+  await api.logout();
+  localStorage.removeItem(LEAVING_KEY);
+}
 
 function restoreSession(): Session | null {
   const stored = sessionStorage.getItem(STORAGE_KEY);
@@ -27,19 +45,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(restoreSession);
   const [demo, setDemo] = useState<boolean | null>(null);
 
-  useEffect(() => {
-    // Sem resposta, vale a entrada comum, que mostra o erro da API ao tentar entrar.
-    api.demoStatus().then(({ enabled }) => setDemo(enabled), () => setDemo(false));
-  }, []);
-
-  const logout = useCallback(() => {
+  const closeSession = useCallback(() => {
     sessionStorage.removeItem(STORAGE_KEY);
-    configureClient({ token: null, onUnauthorized: () => {} });
+    configureClient({ token: null, renew: async () => null, onUnauthorized: () => {} });
     setSession(null);
   }, []);
 
-  // Configura durante a renderização para o token já valer nas requisições disparadas pelos filhos.
-  configureClient({ token: session?.token ?? null, onUnauthorized: logout });
+  const logout = useCallback(() => {
+    closeSession();
+    endSession().catch(() => {});
+  }, [closeSession]);
 
   const openSession = useCallback((accessToken: string) => {
     const parsed = parseToken(accessToken);
@@ -48,8 +63,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(parsed);
   }, []);
 
+  const userId = session?.userId;
+  const renew = useCallback(async () => {
+    const renewed = await renewToken();
+    // O cookie é do navegador: se outra pessoa entrou em outra aba, esta não pode virar a sessão dela.
+    if (!renewed || parseToken(renewed)?.userId !== userId) return null;
+    // A pessoa saiu enquanto a resposta não chegava.
+    if (!sessionStorage.getItem(STORAGE_KEY)) return null;
+    openSession(renewed);
+    return renewed;
+  }, [userId, openSession]);
+
+  // Configura durante a renderização para o token já valer nas requisições disparadas pelos filhos.
+  configureClient({ token: session?.token ?? null, renew, onUnauthorized: closeSession });
+
+  useEffect(() => {
+    async function start() {
+      // Sem resposta, vale a entrada comum, que mostra o erro da API ao tentar entrar.
+      const isDemo = await api.demoStatus().then(({ enabled }) => enabled, () => false);
+      if (!isDemo) {
+        try {
+          if (localStorage.getItem(LEAVING_KEY)) await endSession();
+          else if (!restoreSession()) {
+            const renewed = await renewToken();
+            if (renewed) openSession(renewed);
+          }
+        } catch {
+          // Sem rede não dá para saber; a tela de entrada resolve.
+        }
+      }
+      setDemo(isDemo);
+    }
+    void start();
+  }, [openSession]);
+
   const login = useCallback(async (email: string, password: string) => {
-    openSession((await api.login(email, password)).accessToken);
+    const { accessToken } = await api.login(email, password);
+    localStorage.removeItem(LEAVING_KEY);
+    openSession(accessToken);
   }, [openSession]);
 
   const loginToDemo = useCallback(async (role: DemoRole) => {
