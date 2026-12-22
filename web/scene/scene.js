@@ -5,8 +5,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const q = new URLSearchParams(location.search);
 const W = +(q.get('w') || 2400), H = +(q.get('h') || 1500), N = +(q.get('n') || 90), VIEW = +(q.get('view') || 47);
 const CX = +(q.get('cx') || 0), CZ = +(q.get('cz') || 0);
-const C = { ground: '#e3ebf0', road: '#c3d0da', mark: '#eef4f8', lot: '#edf3f6', wall: '#f7fafb', wall2: '#e4ecf1', roof: '#b9cad6', glass: '#7fa9c4',
-  teal: '#11696d', teal2: '#0e4f53', yellow: '#ffc02e', kraft: '#e0ad74', tape: '#fff1d6', tree: '#9cc9b4', tree2: '#7fb7a1', trunk: '#b79a7d', dark: '#2b3f49', orange: '#ff7a3d', brick: '#f0b79a' };
+const C = { ground: '#e1e8f3', road: '#c2cede', mark: '#eef3fb', lot: '#edf1f8', wall: '#f8fafd', wall2: '#e2e9f4', roof: '#b4c6e2', glass: '#6f9bdc',
+  blue: '#2f6fe0', blue2: '#1e55bd', yellow: '#ff8a2b', kraft: '#e0ad74', tape: '#fff1d6', tree: '#c3d3ea', tree2: '#a9c0e0', trunk: '#a3adbd', dark: '#2b3f49', orange: '#ff7a3d', brick: '#8fb2ea' };
 const scene = new T.Scene();
 scene.background = new T.Color(C.ground);
 const mats = {};
@@ -52,9 +52,9 @@ function house(x, z, turn = false, roof = C.roof) {
   const g = new T.Group(); scene.add(g); g.position.set(x, 0, z); if (turn) g.rotation.y = Math.PI / 2;
   const before = scene.children.length;
   box(1.9, 1.25, 2.1, C.wall, 0, 0.12, 0, 0.08); gable(2.25, 0.95, 2.35, roof, 0, 1.37, 0);
-  box(0.42, 0.75, 0.08, C.teal, 0.35, 0.12, 1.05, 0.04); box(0.45, 0.42, 0.08, C.glass, -0.4, 0.6, 1.05, 0.03);
+  box(0.42, 0.75, 0.08, C.blue, 0.35, 0.12, 1.05, 0.04); box(0.45, 0.42, 0.08, C.glass, -0.4, 0.6, 1.05, 0.03);
   box(0.08, 0.42, 0.45, C.glass, 0.95, 0.6, 0.45, 0.03); box(0.08, 0.42, 0.45, C.glass, 0.95, 0.6, -0.45, 0.03);
-  if (turn) box(0.42, 0.75, 0.08, C.teal, 0.35, 0.12, -1.05, 0.04);
+  if (turn) box(0.42, 0.75, 0.08, C.blue, 0.35, 0.12, -1.05, 0.04);
   while (scene.children.length > before) g.add(scene.children[before]);
 }
 function shop(x, z, c) {
@@ -69,7 +69,7 @@ function van(x, z, rot = 0, body = C.wall, s = 1, truck = false) {
   b(L, truck ? 1.55 : 1.2, 1.2, body, -0.45, 0.3, 0, 0.12);
   b(L + 0.02, 0.2, 1.22, C.yellow, -0.45, 0.62, 0, 0.03);
   const f = L / 2 - 0.45;
-  b(0.95, truck ? 1.0 : 0.72, 1.14, truck ? C.teal : body, f + 0.42, 0.3, 0, 0.16); if (!truck) { const w = b(0.6, 0.55, 1.1, body, f + 0.18, 0.9, 0, 0.16); w.rotation.z = 0; }
+  b(0.95, truck ? 1.0 : 0.72, 1.14, truck ? C.blue : body, f + 0.42, 0.3, 0, 0.16); if (!truck) { const w = b(0.6, 0.55, 1.1, body, f + 0.18, 0.9, 0, 0.16); w.rotation.z = 0; }
   const y = truck ? 0.82 : 0.95;
   b(0.06, 0.36, 0.92, C.dark, f + (truck ? 0.89 : 0.47), y, 0, 0.02); b(0.42, 0.32, 1.16, C.dark, f + (truck ? 0.5 : 0.2), y + 0.02, 0, 0.04);
   b(0.05, 0.14, 0.2, C.yellow, f + 0.89, 0.46, 0.38, 0.02); b(0.05, 0.14, 0.2, C.yellow, f + 0.89, 0.46, -0.38, 0.02);
@@ -104,12 +104,12 @@ if (obj) {
 } else {
 // Centro de distribuição: galpão, docas voltadas para a rua, esteira e pátio.
 lot(-10, 2);
-box(5.6, 3.1, 8, C.wall, -11.5, 0.12, 2, 0.14); box(5.7, 0.55, 8.1, C.teal, -11.5, 2.55, 2, 0.1);
+box(5.6, 3.1, 8, C.wall, -11.5, 0.12, 2, 0.14); box(5.7, 0.55, 8.1, C.blue, -11.5, 2.55, 2, 0.1);
 for (let i = 0; i < 7; i++) box(5.3, 0.14, 0.85, C.roof, -11.5, 3.12, -1.4 + i * 1.13, 0.05);
 for (let i = 0; i < 4; i++) { box(0.1, 1.5, 1.2, C.wall2, -8.68, 0.3, -0.9 + i * 1.95, 0.04); for (let k = 0; k < 3; k++) box(0.12, 0.05, 1.1, C.roof, -8.67, 0.65 + k * 0.4, -0.9 + i * 1.95, 0.01); box(0.8, 0.1, 1.5, C.yellow, -8.35, 1.95, -0.9 + i * 1.95, 0.03); }
 van(-6.75, -0.9, 0, C.wall, 1, true); van(-6.95, 3.0, 0, C.wall); van(-6.95, 4.95, 0, C.wall);
 box(3.4, 0.1, 0.9, C.dark, -6.9, 0.75, 1.05, 0.04); for (const dx of [-1.3, 0, 1.3]) for (const dz of [-0.36, 0.36]) box(0.1, 0.7, 0.1, C.roof, -6.9 + dx, 0.1, 1.05 + dz, 0.02);
-box(3.5, 0.16, 0.08, C.teal, -6.9, 0.78, 1.5, 0.03); parcel(-7.9, 0.85, 1.05); parcel(-6.8, 0.85, 1.05, 0.6); parcel(-5.8, 0.85, 1.05);
+box(3.5, 0.16, 0.08, C.blue, -6.9, 0.78, 1.5, 0.03); parcel(-7.9, 0.85, 1.05); parcel(-6.8, 0.85, 1.05, 0.6); parcel(-5.8, 0.85, 1.05);
 
 // Praça no centro.
 lot(2, 2); cyl(2, 0.12, C.wall2, 2, 0.14, 2); cyl(1.45, 0.3, C.wall, 2, 0.2, 2); cyl(1.2, 0.33, C.glass, 2, 0.2, 2); cyl(0.3, 1, C.wall, 2, 0.3, 2); cyl(0.7, 0.14, C.wall, 2, 1.2, 2);
@@ -117,7 +117,7 @@ for (const [x, z] of [[-1.4, -1.3], [0.4, -1.7], [5.4, -1.4], [5.6, 0.7], [-1.5,
 
 // Centro da cidade e bairros.
 lot(-10, -10); tower(-12.2, -11.8, 2.6, 7.4, 2.6); tower(-8.4, -12.2, 2.8, 5.2, 2.4, C.wall2); tower(-12.2, -7.6, 2.6, 4.2, 2.4); tower(-8.2, -8, 2.4, 6, 2.4); tree(-10.3, -6.6); tree(-6.4, -10);
-lot(2, -10); tower(-0.4, -12, 2.6, 5.2, 2.6); tower(4.2, -12.2, 3, 3.6, 2.4, C.wall2); shop(0, -7.6, C.orange); shop(4, -7.6, C.teal); tree(2, -10.5); tree(6, -9.8);
+lot(2, -10); tower(-0.4, -12, 2.6, 5.2, 2.6); tower(4.2, -12.2, 3, 3.6, 2.4, C.wall2); shop(0, -7.6, C.orange); shop(4, -7.6, C.blue); tree(2, -10.5); tree(6, -9.8);
 lot(14, -10); house(11.4, -12.4, false, C.brick); house(14.4, -12.4); house(17, -12.2, false, C.brick); house(11.4, -7.8); house(14.4, -7.8, false, C.brick); house(17, -7.8); for (const x of [12.9, 15.8]) { tree(x, -10); tree(x, -6.4, 0.8); }
 lot(14, 2); shop(12, -0.2, C.yellow); shop(16, -0.2, C.orange); house(11.6, 4.4, false, C.brick); house(14.4, 4.4); house(17, 4.4, false, C.brick); tree(14, 2); tree(17.6, 2); tree(10.4, 2);
 lot(2, 14); house(-0.8, 11.6); house(2, 11.6, false, C.brick); house(4.8, 11.6); house(-0.8, 16.2, false, C.brick); house(2, 16.2); house(4.8, 16.2, false, C.brick); tree(0.6, 14); tree(3.4, 14); tree(6, 14);
@@ -132,10 +132,10 @@ for (const bx of [-34, -22, -10, 2, 14, 26, 38]) for (const bz of [-34, -22, -10
 }
 
 // A rota sai do CD, passa pelo centro e termina no bairro.
-const P = [[-4.62, 1.05], [-4, 1.05], [-4, -4], [8, -4], [8, 8], [2, 8]], RL = '#ffb000';
+const P = [[-4.62, 1.05], [-4, 1.05], [-4, -4], [8, -4], [8, 8], [2, 8]], RL = '#ff6a13';
 for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], dx = Math.abs(b[0] - a[0]), dz = Math.abs(b[1] - a[1]); box(dx + 0.46, 0.09, dz + 0.46, RL, (a[0] + b[0]) / 2, 0.05, (a[1] + b[1]) / 2, 0.04); }
-{ const g = pickup(1.6, -4, 0, C.teal, 1.35); box(0.62, 0.5, 0.62, C.kraft, -0.75, 0.86, 0.05, 0.05, g); box(0.4, 0.34, 0.4, C.kraft, -1.2, 0.86, -0.2, 0.04, g); }
-pin(-4, -3.2, C.teal, 0.95); pin(8, -1.2, C.orange, 1.15); pin(8, 5.2, C.orange, 1.15); pin(2, 8, C.orange, 1.15);
+{ const g = pickup(1.6, -4, 0, C.blue, 1.35); box(0.62, 0.5, 0.62, C.kraft, -0.75, 0.86, 0.05, 0.05, g); box(0.4, 0.34, 0.4, C.kraft, -1.2, 0.86, -0.2, 0.04, g); }
+pin(-4, -3.2, C.blue, 0.95); pin(8, -1.2, C.orange, 1.15); pin(8, 5.2, C.orange, 1.15); pin(2, 8, C.orange, 1.15);
 van(-16.3, 5, Math.PI / 2, C.wall2); van(20, 3, -Math.PI / 2, C.wall2); van(12.5, 8.4, Math.PI, C.wall2, 1, true); van(-10, -3.4, Math.PI, C.wall2); van(13, -16, 0, C.wall2);
 
 }
