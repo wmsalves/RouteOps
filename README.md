@@ -161,7 +161,7 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 
 `web/` holds a React console in Brazilian Portuguese. Screens adapt to the role, while the API remains the authority on permissions and rules.
 
-- **Painel:** the day at a glance, refreshed every 30 seconds: progress, what needs attention, the next arrivals, and one card per route. A card opens the real path on the map and the state of each stop.
+- **Painel:** the day at a glance, refreshed every 30 seconds: every route on the map, progress, what needs attention, the next arrivals, and one card per route. A card opens the real path on the map and the state of each stop.
 - **Planejar:** choose deliveries in a list or on the map, drag the stops or ask for a suggested order, and see arrivals, distance, and load before creating the route.
 - **Rotas:** start, follow, and finish routes. For drivers this is the home screen, designed for a phone.
 - **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is found by its address or marked with a click on the map.
@@ -176,14 +176,13 @@ npm run dev
 
 Open <http://localhost:5173>. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
 
-The illustrated scene and the vehicles are original work, modelled in code with [three.js](https://threejs.org), which is only a development dependency. To change them, edit `web/scene/scene.js`, open the page below with the development server running, and save the result in `web/src/assets/scene/`:
+The vehicle illustrations are original work, modelled in code with [three.js](https://threejs.org), which is only a development dependency. To change them, edit `web/illustrations/vehicles.js`, open the page below with the development server running, and save the result in `web/src/assets/vehicles/`:
 
-| Image               | Address                                                              |
-| ------------------- | -------------------------------------------------------------------- |
-| `scene.webp`        | `/scene/index.html?w=1280&h=800&view=27&cx=1.5&cz=1.5&n=60`         |
-| `van.webp`          | `/scene/index.html?object=van&w=480&h=300&view=4.6&n=60`             |
-| `pickup.webp`       | `/scene/index.html?object=pickup&w=480&h=300&view=4.6&n=60`          |
-| `truck.webp`        | `/scene/index.html?object=truck&w=480&h=300&view=4.9&n=60`           |
+| Image         | Address                                                             |
+| ------------- | ------------------------------------------------------------------- |
+| `van.webp`    | `/illustrations/index.html?object=van&w=480&h=300&view=4.6&n=60`    |
+| `pickup.webp` | `/illustrations/index.html?object=pickup&w=480&h=300&view=4.6&n=60` |
+| `truck.webp`  | `/illustrations/index.html?object=truck&w=480&h=300&view=4.9&n=60`  |
 
 Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Solid lines follow the streets; dashed lines are straight, shown while the routing server has no answer.
 
