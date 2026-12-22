@@ -9,7 +9,7 @@ function Item({ to, icon, children }: { to: string; icon: IconName; children: st
 }
 
 export function Layout() {
-  const { logout } = useAuth();
+  const { logout, demo } = useAuth();
   const { role } = useSession();
   const backOffice = isBackOffice(role);
 
@@ -27,7 +27,8 @@ export function Layout() {
           {role === 'ADMIN' && <Item to="/usuarios" icon="users">Usuários</Item>}
         </nav>
         <div className="rail-account">
-          <NavLink to="/conta" title={roleLabels[role]}><Icon name="account" size={22} />Conta</NavLink>
+          {/* A conta só serve para trocar a senha, e ninguém tem a senha da demonstração. */}
+          {demo === false && <NavLink to="/conta" title={roleLabels[role]}><Icon name="account" size={22} />Conta</NavLink>}
           <button type="button" onClick={logout}><Icon name="logout" size={22} />Sair</button>
         </div>
       </header>

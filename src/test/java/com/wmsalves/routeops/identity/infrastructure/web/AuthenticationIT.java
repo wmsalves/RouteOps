@@ -85,6 +85,14 @@ class AuthenticationIT {
     }
 
     @Test
+    void offersNoPasswordlessSignInOutsideTheDemo() throws Exception {
+        mockMvc.perform(get("/api/v1/demo")).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        mockMvc.perform(post("/api/v1/demo/sessions")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"OPERATOR\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void shouldIssueBearerTokenOnLogin() throws Exception {
         mockMvc.perform(login("admin@example.com", PASSWORD))
                 .andExpect(status().isOk())
