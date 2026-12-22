@@ -6,6 +6,7 @@ import type {
   DeliveryDetails,
   DeliveryPriority,
   DeliveryStatus,
+  DemoRole,
   Depot,
   Driver,
   FailureReason,
@@ -24,6 +25,9 @@ const MAX_PAGE_SIZE = 100;
 export const api = {
   login: (email: string, password: string) =>
     request<{ accessToken: string }>('/api/v1/auth/login', { method: 'POST', body: { email, password } }),
+  demoStatus: () => request<{ enabled: boolean }>('/api/v1/demo'),
+  loginToDemo: (role: DemoRole) =>
+    request<{ accessToken: string }>('/api/v1/demo/sessions', { method: 'POST', body: { role } }),
 
   listDeliveries: (params: { page?: number; size?: number; status?: DeliveryStatus | ''; priority?: DeliveryPriority | '' }) =>
     request<Page<Delivery>>(`/api/v1/deliveries${queryString(params)}`),

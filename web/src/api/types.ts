@@ -1,4 +1,5 @@
 export type Role = 'ADMIN' | 'OPERATOR' | 'DRIVER';
+export type DemoRole = Exclude<Role, 'ADMIN'>;
 export type DeliveryStatus = 'CREATED' | 'PLANNED' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
 export type DeliveryPriority = 'LOW' | 'NORMAL' | 'HIGH';
 export type FailureReason = 'RECIPIENT_ABSENT' | 'REFUSED' | 'ADDRESS_NOT_FOUND' | 'OTHER';

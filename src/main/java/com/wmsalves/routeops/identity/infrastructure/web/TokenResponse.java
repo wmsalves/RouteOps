@@ -4,7 +4,7 @@ import com.wmsalves.routeops.identity.application.IssuedToken;
 
 public record TokenResponse(String accessToken, String tokenType, long expiresIn) {
 
-    static TokenResponse from(IssuedToken token) {
+    public static TokenResponse from(IssuedToken token) {
         return new TokenResponse(token.value(), "Bearer", token.expiresIn().toSeconds());
     }
 }

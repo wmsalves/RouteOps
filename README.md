@@ -117,7 +117,8 @@ SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 - `JWT_SECRET` and the database settings come from the environment, as in any deployment.
 - The data is rebuilt when the application starts or, within two minutes, when the day changes. Checking the date instead of using a fixed time works even if the hosting service suspends the application at night. Users are kept, so open sessions remain valid.
 - During the day, the seeded routes follow the clock. What visitors change stays as they left it, and the demo driver always has a route with stops to finish.
-- There is no administrator, and the user passwords are random and never shown.
+- The sign-in screen offers two buttons, operator and driver, instead of asking for a password. There is no administrator, and the user passwords are random and never shown.
+- Every visitor shares the same data, so what one types is visible to the others until the next rebuild.
 - The application refuses to start if `ADMIN_EMAIL` or `ADMIN_PASSWORD` is set, or if the database has data that the demo did not create.
 
 ## Run tests
@@ -187,6 +188,8 @@ All dates are represented in UTC using ISO 8601.
 | Method  | Path                                | Purpose                                                  | Roles                         |
 | ------- | ----------------------------------- | -------------------------------------------------------- | ----------------------------- |
 | `POST`  | `/api/v1/auth/login`                | Obtain an access token                                   | Public                        |
+| `GET`   | `/api/v1/demo`                      | Tell whether this is the public demonstration            | Public                        |
+| `POST`  | `/api/v1/demo/sessions`             | Sign in without a password; exists only in the `demo` profile | Public                   |
 | `POST`  | `/api/v1/users`                     | Create a user                                            | `ADMIN`                       |
 | `GET`   | `/api/v1/users?role=DRIVER`         | List users, optionally by role                           | `ADMIN`                       |
 | `POST`  | `/api/v1/users/{id}/deactivate`     | Block a user from logging in (`/activate` reverses it)   | `ADMIN`                       |
