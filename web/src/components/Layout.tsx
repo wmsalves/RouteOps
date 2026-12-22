@@ -2,25 +2,31 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth, useSession } from '../auth/AuthContext';
 import { roleLabels } from '../labels';
 import { isBackOffice } from '../rules';
+import { Icon, Logo, type IconName } from './Icon';
+
+function Item({ to, icon, children }: { to: string; icon: IconName; children: string }) {
+  return <NavLink to={to}><Icon name={icon} size={22} />{children}</NavLink>;
+}
 
 export function Layout() {
   const { logout } = useAuth();
   const { role } = useSession();
+  const backOffice = isBackOffice(role);
 
   return (
     <div className="app">
-      <header className="topbar">
-        <strong className="brand">RouteOps</strong>
+      <header className="rail">
+        <Logo />
         <nav aria-label="Principal">
-          <NavLink to="/entregas">Entregas</NavLink>
-          <NavLink to="/planos">Planos de rota</NavLink>
-          {isBackOffice(role) && <NavLink to="/motoristas">Motoristas</NavLink>}
-          {isBackOffice(role) && <NavLink to="/veiculos">Veículos</NavLink>}
-          {role === 'ADMIN' && <NavLink to="/usuarios">Usuários</NavLink>}
+          <Item to="/planos" icon="routes">Rotas</Item>
+          <Item to="/entregas" icon="deliveries">Entregas</Item>
+          {backOffice && <Item to="/motoristas" icon="drivers">Motoristas</Item>}
+          {backOffice && <Item to="/veiculos" icon="vehicles">Veículos</Item>}
+          {role === 'ADMIN' && <Item to="/usuarios" icon="users">Usuários</Item>}
         </nav>
-        <div className="account">
-          <NavLink to="/conta">{roleLabels[role]}</NavLink>
-          <button type="button" onClick={logout}>Sair</button>
+        <div className="rail-account">
+          <NavLink to="/conta" title={roleLabels[role]}><Icon name="account" size={22} />Conta</NavLink>
+          <button type="button" onClick={logout}><Icon name="logout" size={22} />Sair</button>
         </div>
       </header>
       <main className="content">

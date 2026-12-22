@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, useAction } from '../components/common';
+import { Logo } from '../components/Icon';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -16,7 +17,7 @@ export function LoginPage() {
   return (
     <main className="login">
       <form className="panel" onSubmit={submit}>
-        <h1>RouteOps</h1>
+        <h1><Logo /></h1>
         <p className="muted">Entre para gerenciar entregas e rotas.</p>
         <Field label="E-mail">
           <input type="email" autoComplete="username" required autoFocus value={email}

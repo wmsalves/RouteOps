@@ -60,10 +60,13 @@ export function StatusBadge({ status, label }: { status: string; label: string }
   return <span className={`badge badge-${status.toLowerCase()}`}>{label}</span>;
 }
 
-export function PageHeader({ title, action }: { title: string; action?: ReactNode }) {
+export function PageHeader({ title, note, action }: { title: string; note?: string; action?: ReactNode }) {
   return (
     <header className="page-header">
-      <h1>{title}</h1>
+      <div>
+        <h1>{title}</h1>
+        {note && <p className="muted">{note}</p>}
+      </div>
       {action}
     </header>
   );
