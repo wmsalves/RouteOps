@@ -1,0 +1,21 @@
+# Technical decisions
+
+- UUIDs are generated in the domain so new deliveries have identity before persistence.
+- `Instant` and a UTC `Clock` make time semantics explicit and unit tests deterministic.
+- Status transitions live in the domain model rather than controllers or persistence code.
+- Explicit API DTOs and a persistence mapper prevent accidental coupling to the JPA model.
+- Database constraints duplicate critical enum and coordinate invariants as a final integrity boundary.
+- Results are ordered by `createdAt` descending. Page numbers below zero become zero; page sizes are clamped to `1..100`.
+- Cancellation has an explicit action endpoint because it is a domain command, not resource deletion.
+- Delivery details are editable only until the delivery joins a plan, because weight, address, and window were used to validate the load and calculate the schedule.
+- A failed delivery is terminal and a retry is a new delivery, instead of reopening the first one, so past routes and their numbers never change.
+- Creating a plan locks the driver and vehicle rows, always in that order, so two simultaneous requests cannot book the same schedule. A partial unique index would also work in PostgreSQL, but the H2 database of the dev profile does not support it.
+- External services sit behind ports. Routing always has an answer, because an estimate is better than no planning, while address search reports that it is unavailable, because a guessed location would be wrong.
+- Creating a plan asks the routing server before opening the transaction, so a slow answer does not hold a connection or the row locks, and then checks that the deliveries did not change.
+- Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
+- JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.
+- `JWT_SECRET` has no default, so a deployment that forgets it fails at startup instead of signing tokens with a publicly known key.
+- Login compares against a placeholder hash for unknown emails, so response time and error messages do not reveal which emails exist.
+- The demo profile records the day of its data in a table created by a migration of its own, so a database without that record is never erased, and the default profile refuses to run on a demo database.
+- The API serves the console in the image, so the browser sees a single origin and needs no CORS. Only the console files and screens are public; any address under `/api` without a rule of its own still requires a token.
+- Local Compose defaults are development-only values, not production secrets; every value can be overridden through environment variables.
