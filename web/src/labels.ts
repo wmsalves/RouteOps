@@ -1,7 +1,7 @@
 import type { DeliveryPriority, DeliveryStatus, FailureReason, Role, RoutePlanStatus } from './api/types';
 
 export const deliveryStatusLabels: Record<DeliveryStatus, string> = {
-  CREATED: 'Criada',
+  CREATED: 'Sem rota',
   PLANNED: 'Planejada',
   IN_TRANSIT: 'Em trânsito',
   DELIVERED: 'Entregue',
@@ -12,7 +12,7 @@ export const deliveryStatusLabels: Record<DeliveryStatus, string> = {
 export const priorityLabels: Record<DeliveryPriority, string> = {
   LOW: 'Baixa',
   NORMAL: 'Normal',
-  HIGH: 'Alta',
+  HIGH: 'Urgente',
 };
 
 export const failureReasonLabels: Record<FailureReason, string> = {
