@@ -67,7 +67,7 @@ The `dev` Maven profile runs the application on an embedded H2 database, with no
 
 On Windows PowerShell, use `./mvnw.cmd spring-boot:run "-Pdev"`.
 
-Data is kept in `.data/`, which Git ignores. The first run creates a fictional day of operation in the Belo Horizonte area, with stops already delivered up to the current time, and these users, all with the password `routeops-dev-password`:
+Data is kept in `.data/`, which Git ignores. The first run creates a fictional day of operation in the Belo Horizonte area, with stops already delivered up to the current time except the last two of the driver below, and these users, all with the password `routeops-dev-password`:
 
 | User                       | Role                             |
 | -------------------------- | -------------------------------- |
@@ -105,6 +105,20 @@ Once running:
 - Health check: <http://localhost:8080/actuator/health>
 
 Stop the database with `docker compose down`. Add `-v` only when you intentionally want to remove the local database volume.
+
+## Demo profile
+
+The `demo` Spring profile keeps a public demonstration on PostgreSQL, with the same fictional day as the `dev` profile. **It erases its database every day**, so give it a database of its own:
+
+```bash
+SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
+```
+
+- `JWT_SECRET` and the database settings come from the environment, as in any deployment.
+- The data is rebuilt when the application starts or, within two minutes, when the day changes. Checking the date instead of using a fixed time works even if the hosting service suspends the application at night. Users are kept, so open sessions remain valid.
+- During the day, the seeded routes follow the clock. What visitors change stays as they left it, and the demo driver always has a route with stops to finish.
+- There is no administrator, and the user passwords are random and never shown.
+- The application refuses to start if `ADMIN_EMAIL` or `ADMIN_PASSWORD` is set, or if the database has data that the demo did not create.
 
 ## Run tests
 
@@ -342,6 +356,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.
 - `JWT_SECRET` has no default, so a deployment that forgets it fails at startup instead of signing tokens with a publicly known key.
 - Login compares against a placeholder hash for unknown emails, so response time and error messages do not reveal which emails exist.
+- The demo profile records the day of its data in a table created by a migration of its own, so a database without that record is never erased, and the default profile refuses to run on a demo database.
 - Local Compose defaults are development-only values, not production secrets; every value can be overridden through environment variables.
 
 ## Roadmap
