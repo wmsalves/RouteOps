@@ -12,6 +12,9 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: demo
+      # Com um décimo de CPU, o compilador completo do Java custa mais do que devolve antes da próxima pausa.
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:TieredStopAtLevel=1
       # O proxy do Render informa o endereço do visitante, usado no limite de tentativas de login.
       - key: SERVER_FORWARD_HEADERS_STRATEGY
         value: native
