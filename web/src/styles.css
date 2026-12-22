@@ -125,14 +125,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .page-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem 1.2rem; }
 
 .panel { background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); padding: 1.2rem 1.35rem; min-width: 0; }
-.panel.flush { padding: 0; overflow: hidden; }
-.panel-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.35rem 1.2rem; margin-bottom: 0.75rem; }
-.flush .panel-title { margin: 0; padding: 1.05rem 1.2rem 0.8rem; }
-.panel-title.stacked { flex-direction: column; align-items: stretch; gap: 0.15rem; }
-.panel-title.stacked button.outline, .panel-title.stacked .notice { margin-top: 0.6rem; }
-.panel-note { padding: 0.85rem 1.2rem; }
-.empty-state { display: grid; gap: 0.35rem; padding: 2.4rem 1.35rem; }
-.empty-state p { max-width: 65ch; color: var(--muted); }
 .skeleton { min-height: 340px; animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.55; } }
 
@@ -202,7 +194,7 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .operation { display: flex; flex-direction: column; }
 .operation .day-map { flex: 1 1 0; min-height: 300px; }
 /* Ruas em azul claro, para as rotas serem a única cor forte do mapa. */
-.day-map .leaflet-tile-pane { filter: grayscale(0.85) sepia(0.12) hue-rotate(170deg) brightness(1.05) contrast(0.8); }
+.route-map .leaflet-tile-pane { filter: grayscale(0.85) sepia(0.12) hue-rotate(170deg) brightness(1.05) contrast(0.8); }
 .map-driver span { position: absolute; bottom: 10px; left: 0; padding: 0.15rem 0.55rem; border: 2px solid var(--route); border-radius: 10px; background: #fff; color: var(--text); font-size: 0.82rem; font-weight: 600; white-space: nowrap; box-shadow: 0 3px 10px rgb(20 24 31 / 22%); transform: translateX(-50%); }
 .operation .block { margin-top: 0.6rem; }
 .day-progress { display: flex; align-items: center; gap: 1.6rem; margin-top: 0.5rem; }
@@ -248,33 +240,44 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .day-stops .fill-failed { background: var(--failed); }
 .day-stops .fill-planned, .day-stops .fill-cancelled { background: #667085; }
 
-/* Planejamento */
-.planning-header { justify-content: flex-start; align-items: flex-end; }
-.planning-header h1 { flex: 1 1 200px; line-height: 44px; }
-.planning-header .field { flex: 0 1 230px; }
-.planning-columns { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(300px, 340px); gap: 1.1rem; flex: 1; min-height: 640px; height: calc(100vh - 150px); }
-.planning-columns > section { display: flex; flex-direction: column; min-height: 0; }
-.queue, .route-stops { overflow-y: auto; min-height: 0; }
-.queue-item { display: flex; gap: 0.8rem; padding: 0.75rem 1.2rem; border-top: 1px solid var(--line); cursor: pointer; }
-.queue-item:hover, .queue-item.chosen { background: var(--surface-soft); }
-.queue-item > span { display: grid; flex: 1; min-width: 0; }
-.planning-map .route-map { flex: 1; min-height: 360px; border-radius: 0; }
-.departure { display: flex; align-items: center; gap: 0.95rem; padding: 0.7rem 1.4rem; border-top: 1px solid var(--line); color: #4a5363; }
-.route-stops { flex: 1; margin: 0; padding: 0; list-style: none; }
-.route-stops li { display: flex; align-items: center; gap: 0.8rem; padding: 0.6rem 0.5rem 0.6rem 1.2rem; border-top: 1px solid var(--line); background: var(--surface); cursor: grab; }
-.route-stops li.late { background: #fcedec; }
-.route-stops li.dragging { opacity: 0.5; }
-.route-stops .icon-button + .icon-button { margin-left: -0.8rem; }
+/* Planejamento: um passo por vez, com o mapa sempre ao lado. */
+.steps { display: flex; gap: 0.4rem; margin: 0; padding: 0.35rem; border-radius: 18px; background: var(--card); list-style: none; }
+.steps button { min-height: 42px; border: 0; border-radius: 13px; background: none; }
+.steps button[aria-current] { background: var(--surface); box-shadow: var(--shadow); opacity: 1; }
+.step-number { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #dbe2ed; font-size: 0.87rem; }
+.steps button[aria-current] .step-number { background: var(--accent); color: #fff; }
+.planning { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 1rem; height: calc(100vh - 190px); min-height: 560px; }
+.planning-step { display: flex; flex-direction: column; min-height: 0; }
+.planning-step .notice { margin-bottom: 0.6rem; border-radius: 14px; }
+.planning-list { flex: 1; min-height: 0; overflow-y: auto; border-radius: 16px; }
+.planning-list .row { flex: none; }
+.planning-list ol { margin: 0; padding: 0; list-style: none; }
+.planning-list li { padding-right: 0.3rem; cursor: grab; }
+.planning-list li.late { background: #fcedec; }
+.planning-list li.dragging { opacity: 0.5; }
+.planning-list li .icon-button + .icon-button { margin-left: -0.8rem; }
+.planning-list .field { padding: 0 0.2rem; }
+.planning-list fieldset { min-width: 0; margin: 1rem 0 0; padding: 0; border: 0; }
+.planning-list legend { padding: 0 0.2rem 0.4rem; font-weight: 600; }
+.drivers { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.45rem; }
+.drivers .row { min-height: 52px; margin: 0; padding-right: 0.6rem; }
+.planning-list .vehicle-image { width: 68px; height: 44px; }
+.planning-list .track { height: 7px; margin-top: 0.35rem; }
+.choice { cursor: pointer; }
+.choice input { width: 20px; min-height: 20px; height: 20px; flex: none; margin: 0 0.1rem 0 0.4rem; accent-color: var(--accent); }
+.choice:hover { background: var(--surface-soft); }
+.choice:has(:checked) { box-shadow: inset 0 0 0 2px var(--brand); }
+.choice:has(:disabled) { opacity: 0.6; cursor: not-allowed; }
+.departure { display: flex; align-items: center; gap: 0.7rem; padding: 0.3rem 0.7rem 0.7rem; }
+.planning-step footer { display: grid; gap: 0.6rem; padding-top: 0.7rem; }
+.step-buttons { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; }
+.planning-map { display: flex; flex-direction: column; gap: 0.5rem; }
+.planning-map .route-map { flex: 1; min-height: 240px; }
+.planning-map p { padding: 0 0.4rem; }
 .stop-text { display: grid; flex: 1; min-width: 0; }
 .stop-number { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--transit); color: #fff; font-weight: 700; }
 .stop-number.urgent { background: var(--signal); color: var(--text); }
 .late-text { color: var(--failed-text); font-weight: 600; }
-.planning-footer { display: grid; gap: 0.7rem; margin-top: auto; padding: 1.05rem 1.2rem 1.2rem; border-top: 1px solid var(--line); }
-.load { display: grid; gap: 0.5rem; }
-.load-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.load-bar > div { height: 100%; background: var(--brand); transition: width 180ms ease-out; }
-.load.over strong { color: var(--failed-text); }
-.load.over .load-bar > div { background: var(--failed); }
 
 /* Motorista */
 .driver { display: grid; gap: 1rem; width: 100%; max-width: 560px; margin: 0 auto; }
@@ -319,16 +322,9 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .login .logo { font-size: 1.35rem; }
 .login button { min-height: 48px; }
 
-@media (max-width: 1240px) {
-  .planning-columns { grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); height: auto; }
-  .planning-columns > section:first-child { max-height: 620px; }
-  .planning-stops { grid-column: 1 / -1; }
-}
 @media (max-width: 760px) {
   .address { grid-template-columns: minmax(0, 1fr); }
-  .planning-columns, .location { grid-template-columns: minmax(0, 1fr); }
-  .planning-columns > section:first-child { max-height: 420px; }
-  .planning-header .field { flex: 1 1 100%; }
+  .location { grid-template-columns: minmax(0, 1fr); }
   .plan-stops .actions > * { flex: 1 1 auto; }
 }
 @media (max-width: 1180px) {
@@ -363,7 +359,16 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
   .route-dialog .route-map { height: 280px; }
   .day-stops { max-height: none; }
 }
+@media (max-width: 800px) {
+  .planning { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .planning-map { order: -1; }
+  .planning-map .route-map { flex: none; height: 240px; }
+  .planning-list { flex: none; max-height: 60vh; }
+}
 @media (max-width: 680px) {
+  .steps { width: 100%; }
+  .steps li { flex: 1 1 auto; }
+  .steps button { width: 100%; padding: 0 0.5rem; font-size: 0.87rem; }
   .dashboard { grid-template-columns: minmax(0, 1fr); }
   .operation .day-map { height: 300px; }
   .operation > header .pill { display: none; }
