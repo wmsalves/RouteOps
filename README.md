@@ -161,7 +161,7 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 
 `web/` holds a React console in Brazilian Portuguese. Screens adapt to the role, while the API remains the authority on permissions and rules.
 
-- **Painel:** the day at a glance over an illustrated scene, refreshed every 30 seconds: totals, what needs attention, and one card per route. A card opens the real path on the map and the state of each stop.
+- **Painel:** the day at a glance, refreshed every 30 seconds: progress, what needs attention, the next arrivals, and one card per route. A card opens the real path on the map and the state of each stop.
 - **Planejar:** choose deliveries in a list or on the map, drag the stops or ask for a suggested order, and see arrivals, distance, and load before creating the route.
 - **Rotas:** start, follow, and finish routes. For drivers this is the home screen, designed for a phone.
 - **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is found by its address or marked with a click on the map.
@@ -180,8 +180,7 @@ The illustrated scene and the vehicles are original work, modelled in code with 
 
 | Image               | Address                                                              |
 | ------------------- | -------------------------------------------------------------------- |
-| `scene.webp`        | `/scene/index.html?w=1920&h=1200&view=46&cx=2.7&cz=2.7&n=80`         |
-| `scene-mobile.webp` | `/scene/index.html?w=900&h=920&view=25&cx=1.5&cz=1.5&n=60`           |
+| `scene.webp`        | `/scene/index.html?w=1280&h=800&view=27&cx=1.5&cz=1.5&n=60`         |
 | `van.webp`          | `/scene/index.html?object=van&w=480&h=300&view=4.6&n=60`             |
 | `pickup.webp`       | `/scene/index.html?object=pickup&w=480&h=300&view=4.6&n=60`          |
 | `truck.webp`        | `/scene/index.html?object=truck&w=480&h=300&view=4.9&n=60`           |
