@@ -23,10 +23,10 @@ export const failureReasonLabels: Record<FailureReason, string> = {
 };
 
 export const routePlanStatusLabels: Record<RoutePlanStatus, string> = {
-  PLANNED: 'Planejado',
+  PLANNED: 'A iniciar',
   IN_PROGRESS: 'Em andamento',
-  COMPLETED: 'Concluído',
-  CANCELLED: 'Cancelado',
+  COMPLETED: 'Concluída',
+  CANCELLED: 'Cancelada',
 };
 
 export const roleLabels: Record<Role, string> = {
@@ -62,4 +62,13 @@ export function formatLongDate(isoDate: string): string {
 export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-');
   return `${day}/${month}/${year}`;
+}
+
+/** "Hoje", "Amanhã" ou "Ontem" quando couber, porque é assim que a operação fala das rotas. */
+export function formatDay(isoDate: string, today = new Date()): string {
+  const day = (offset: number) => toIsoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
+  if (isoDate === day(0)) return 'Hoje';
+  if (isoDate === day(1)) return 'Amanhã';
+  if (isoDate === day(-1)) return 'Ontem';
+  return formatDate(isoDate);
 }

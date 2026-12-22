@@ -28,11 +28,14 @@ interface RouteMapProps {
 
 const NONE: Delivery[] = [];
 
+const FRAME_OPTIONS: L.FitBoundsOptions = { padding: [36, 36], maxZoom: 14, animate: false };
+
 export default function RouteMap({ depot, stops, others = NONE, onToggle, path = null }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef<L.LayerGroup | null>(null);
   const framedPoints = useRef('');
+  const frame = useRef<L.LatLngBounds | null>(null);
   // Guardado em uma referência para trocar de função não obrigar a redesenhar o mapa.
   const toggle = useRef(onToggle);
   toggle.current = onToggle;
@@ -43,7 +46,14 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
     streetTiles().addTo(instance);
     map.current = instance;
     layers.current = L.layerGroup().addTo(instance);
-    const resize = new ResizeObserver(() => instance.invalidateSize());
+    let hidden = container.current.clientWidth === 0;
+    const resize = new ResizeObserver(([entry]) => {
+      const appeared = hidden && entry.contentRect.width > 0;
+      hidden = entry.contentRect.width === 0;
+      instance.invalidateSize();
+      // Enquadrar um mapa escondido dá um zoom sem sentido; refaz a conta quando ele aparece.
+      if (appeared && frame.current) instance.fitBounds(frame.current, FRAME_OPTIONS);
+    });
     resize.observe(container.current);
     return () => {
       resize.disconnect();
@@ -51,6 +61,7 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
       map.current = null;
       layers.current = null;
       framedPoints.current = '';
+      frame.current = null;
     };
   }, []);
 
@@ -66,7 +77,8 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
       framedPoints.current = points;
       const bounds = L.latLngBounds([[depot.latitude, depot.longitude]]);
       all.forEach((delivery) => bounds.extend([delivery.deliveryLatitude, delivery.deliveryLongitude]));
-      instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+      frame.current = bounds;
+      instance.fitBounds(bounds, FRAME_OPTIONS);
     }
 
     group.clearLayers();

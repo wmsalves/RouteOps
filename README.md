@@ -163,7 +163,7 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 
 - **Painel:** the day at a glance, refreshed every 30 seconds: every route on the map, progress, what needs attention, the next arrivals, and one card per route. A card opens the real path on the map and the state of each stop.
 - **Planejar:** three steps next to the map. Choose the deliveries, review the suggested order and its arrivals, then pick a free driver and a vehicle that can carry the load.
-- **Rotas:** start, follow, and finish routes.
+- **Rotas:** routes grouped by what is left to do, next to the map, progress, and stops of the chosen one. Start, finish, or cancel a route, and record a stop on behalf of the driver.
 - **Minha rota:** the only screen of a driver, designed for a phone. It shows one stop at a time, with buttons to open the GPS and to report it as delivered or not, and any later stop can be taken first.
 - **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is found by its address or marked with a click on the map.
 

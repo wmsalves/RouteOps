@@ -1,11 +1,15 @@
 import { lazy, Suspense, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { Delivery, Depot, Driver, RoutePlan, Vehicle } from '../api/types';
+import { Card, ProgressTrack } from '../components/Card';
 import { ErrorMessage, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
+import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
-import { deliveryStatusLabels, formatDate, formatKm, formatTime, routePlanStatusLabels } from '../labels';
-import { isFinished, routePlanActions, type RoutePlanAction } from '../rules';
+import { VehicleImage } from '../components/VehicleImage';
+import { deliveryStatusLabels, failureReasonLabels, formatDay, formatKm, formatTime, routePlanStatusLabels } from '../labels';
+import { groupPlans, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync } from '../useAsync';
 
 const RouteMap = lazy(() => import('../components/RouteMap'));
@@ -13,7 +17,7 @@ const RouteMap = lazy(() => import('../components/RouteMap'));
 const actionLabels: Record<RoutePlanAction, string> = {
   start: 'Iniciar rota',
   complete: 'Concluir rota',
-  cancel: 'Cancelar',
+  cancel: 'Cancelar rota',
 };
 
 interface Reference {
@@ -22,8 +26,10 @@ interface Reference {
   vehicles: Vehicle[];
 }
 
+/** Lista de rotas de um lado e a rota escolhida do outro. No celular, uma de cada vez. */
 export function RoutePlansPage() {
   const [page, setPage] = useState(0);
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const plans = useAsync(() => api.listRoutePlans(page), [page]);
   const reference = useAsync<Reference>(async () => {
     const [depot, drivers, vehicles] = await Promise.all([
@@ -32,37 +38,82 @@ export function RoutePlansPage() {
     return { depot, drivers: drivers.content, vehicles: vehicles.content };
   }, []);
 
+  const groups = groupPlans(plans.data?.content ?? []);
+  const chosen = plans.data?.content.find((plan) => plan.id === chosenId);
+  const shown = chosen ?? groups[0]?.plans[0];
+  const driverOf = (plan: RoutePlan) => reference.data?.drivers.find((driver) => driver.id === plan.driverId);
+  const vehicleOf = (plan: RoutePlan) => reference.data?.vehicles.find((vehicle) => vehicle.id === plan.vehicleId);
+
+  function choose(id: string | null) {
+    setChosenId(id);
+    window.scrollTo({ top: 0 });
+  }
+
   return (
     <>
       <PageHeader title="Rotas" />
       <ErrorMessage message={plans.error ?? reference.error} />
-      {plans.data && plans.data.content.length === 0 && !plans.loading && (
-        <p className="empty">Nenhuma rota criada ainda.</p>
+      {!plans.data && plans.loading && <div className="card skeleton" aria-label="Carregando as rotas" role="status" />}
+      {plans.data && !shown && (
+        <Card icon="routes" title="Nenhuma rota ainda">
+          <div className="block empty-routes">
+            <p>Escolha as entregas, o motorista e o veículo para montar a primeira.</p>
+            <Link className="button primary" to="/planejar">Planejar rota</Link>
+          </div>
+        </Card>
       )}
-      <div className="cards">
-        {plans.data?.content.map((plan) => (
-          <PlanCard key={plan.id} plan={plan} reference={reference.data} onChanged={() => void plans.reload()} />
-        ))}
-      </div>
-      {plans.data && <Pagination page={plans.data} onChange={setPage} />}
+      {plans.data && shown && (
+        <div className={`routes${chosen ? ' routes-chosen' : ''}`}>
+          <div className="routes-list">
+            {groups.map((group) => (
+              <Card key={group.title} icon={group.icon} title={group.title} aside={<span className="pill">{group.plans.length}</span>}>
+                {group.plans.map((plan) => (
+                  <button key={plan.id} type="button" className="row" aria-current={plan === shown || undefined} onClick={() => choose(plan.id)}>
+                    <VehicleImage model={vehicleOf(plan)?.model ?? ''} />
+                    <span className="row-text">
+                      <strong>{driverOf(plan)?.name ?? 'Motorista'}</strong>
+                      <span className="muted small">
+                        {formatDay(plan.plannedDate)}, {plan.stops.length} {plan.stops.length === 1 ? 'parada' : 'paradas'}
+                        {plan.status === 'CANCELLED' && ', cancelada'}
+                      </span>
+                    </span>
+                    <Icon name="next" />
+                  </button>
+                ))}
+              </Card>
+            ))}
+            <Pagination page={plans.data} onChange={(next) => { choose(null); setPage(next); }} />
+          </div>
+          <PlanDetails key={shown.id} plan={shown} depot={reference.data?.depot ?? null} driver={driverOf(shown)} vehicle={vehicleOf(shown)}
+                       onBack={() => choose(null)}
+                       onChanged={async () => { setChosenId(shown.id); await plans.reload(); }} />
+        </div>
+      )}
     </>
   );
 }
 
-function PlanCard({ plan, reference, onChanged }: { plan: RoutePlan; reference: Reference | null; onChanged: () => void }) {
-  const [showMap, setShowMap] = useState(false);
+function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
+  plan: RoutePlan;
+  depot: Depot | null;
+  driver: Driver | undefined;
+  vehicle: Vehicle | undefined;
+  onBack: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const [cancelling, setCancelling] = useState(false);
   const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
-  const path = useAsync(async () => (showMap ? api.routePlanPath(plan.id) : null), [plan.id, showMap]);
+  const path = useAsync(() => api.routePlanPath(plan.id), [plan.id]);
   const action = useAction();
-  const driver = reference?.drivers.find((candidate) => candidate.id === plan.driverId);
-  const vehicle = reference?.vehicles.find((candidate) => candidate.id === plan.vehicleId);
-  const allFinished = deliveries.data?.every((delivery) => isFinished(delivery.status)) ?? false;
+  const stops = deliveries.data ?? [];
+  const closed = stops.filter((delivery) => isFinished(delivery.status)).length;
+  const allClosed = deliveries.data !== null && closed === stops.length;
+  const cancelled = plan.status === 'CANCELLED';
 
   async function act(planAction: RoutePlanAction) {
-    if (planAction === 'cancel' && !window.confirm('Cancelar esta rota e devolver as entregas à fila?')) return;
     await action.run(() => api.runRoutePlanAction(plan.id, planAction));
-    onChanged();
-    await deliveries.reload();
+    setCancelling(false);
+    await onChanged();
   }
 
   async function update(operation: () => Promise<unknown>) {
@@ -71,79 +122,98 @@ function PlanCard({ plan, reference, onChanged }: { plan: RoutePlan; reference: 
   }
 
   return (
-    <article className="panel plan">
+    <section className="card route-details" aria-labelledby="route-details-title">
+      <button type="button" className="routes-back" onClick={onBack}><Icon name="previous" />Todas as rotas</button>
       <header>
-        <h2>{driver?.name ?? formatDate(plan.plannedDate)}</h2>
+        <VehicleImage model={vehicle?.model ?? ''} />
+        <div>
+          <h2 id="route-details-title">{driver?.name ?? 'Motorista'}</h2>
+          <p className="muted small">
+            {[formatDay(plan.plannedDate), vehicle && `${vehicle.model} ${vehicle.plate}`, plan.distanceKm !== null && formatKm(plan.distanceKm)]
+              .filter(Boolean).join(', ')}
+          </p>
+        </div>
         <StatusBadge status={plan.status} label={routePlanStatusLabels[plan.status]} />
       </header>
-      <p className="muted">
-        {[
-          driver && formatDate(plan.plannedDate),
-          vehicle && `${vehicle.model} ${vehicle.plate}`,
-          plan.distanceKm !== null && formatKm(plan.distanceKm),
-        ].filter(Boolean).join(', ')}
-      </p>
       <ErrorMessage message={deliveries.error ?? action.error} />
-      <ol className="plan-stops">
-        {deliveries.data?.map((delivery, index) => (
-          <PlanStop key={delivery.id} delivery={delivery} arrival={plan.stops[index]?.plannedArrival ?? null}
-                    position={index + 1} busy={action.busy} active={plan.status === 'IN_PROGRESS'} onUpdate={update} />
-        ))}
-      </ol>
-      {showMap && reference && deliveries.data && (
-        <div className="map-section">
-          <Suspense fallback={<p className="muted">Carregando mapa…</p>}>
-            <RouteMap depot={reference.depot} stops={deliveries.data} path={path.data} />
-          </Suspense>
-          <p className="muted"><RouteSource path={path.data} /></p>
+      {cancelled ? <p className="block">Rota cancelada. As entregas voltaram para a fila de planejamento.</p> : (
+        <div className="block">
+          <div className="line"><h3>Paradas encerradas</h3><span className="muted small">{closed} de {plan.stops.length}</span></div>
+          <ProgressTrack done={closed} total={plan.stops.length} />
         </div>
       )}
-      <div className="actions">
-        {routePlanActions(plan).map((planAction) => (
-          <button key={planAction} type="button" className={planAction === 'cancel' ? 'danger' : 'primary'}
-                  disabled={action.busy || (planAction === 'complete' && !allFinished)}
-                  title={planAction === 'complete' && !allFinished ? 'Encerre todas as entregas primeiro' : undefined}
-                  onClick={() => void act(planAction)}>
-            {actionLabels[planAction]}
-          </button>
-        ))}
-        <button type="button" disabled={!deliveries.data || !reference} aria-expanded={showMap} onClick={() => setShowMap(!showMap)}>
-          {showMap ? 'Ocultar mapa' : 'Ver mapa'}
-        </button>
+      <div className="route-details-columns">
+        <div className="map-section">
+          {depot && deliveries.data ? (
+            <Suspense fallback={<div className="route-map" />}>
+              <RouteMap depot={depot} stops={deliveries.data} path={path.data} />
+            </Suspense>
+          ) : <div className="route-map" />}
+          <p className="muted small"><RouteSource path={path.data} /></p>
+        </div>
+        <ol>
+          {stops.map((delivery, index) => (
+            <PlanStop key={delivery.id} delivery={delivery} position={index + 1} busy={action.busy}
+                      arrival={plan.stops.find((stop) => stop.deliveryId === delivery.id)?.plannedArrival ?? null}
+                      showStatus={!cancelled} closable={plan.status === 'IN_PROGRESS' && delivery.status === 'IN_TRANSIT'} onUpdate={update} />
+          ))}
+        </ol>
       </div>
-    </article>
+      {cancelling ? (
+        <footer role="group" aria-label="Confirmar cancelamento">
+          <p>Cancelar esta rota e devolver as entregas à fila?</p>
+          <button type="button" className="danger" autoFocus disabled={action.busy} onClick={() => void act('cancel')}>Sim, cancelar</button>
+          <button type="button" disabled={action.busy} onClick={() => setCancelling(false)}>Voltar</button>
+        </footer>
+      ) : routePlanActions(plan).length > 0 && (
+        <footer>
+          {plan.status === 'IN_PROGRESS' && !allClosed && <p className="muted">Encerre todas as paradas para concluir a rota.</p>}
+          {routePlanActions(plan).map((planAction) => (
+            <button key={planAction} type="button" className={planAction === 'cancel' ? '' : 'primary'}
+                    disabled={action.busy || (planAction === 'complete' && !allClosed)}
+                    onClick={() => (planAction === 'cancel' ? setCancelling(true) : void act(planAction))}>
+              {actionLabels[planAction]}
+            </button>
+          ))}
+        </footer>
+      )}
+    </section>
   );
 }
 
-function PlanStop({ delivery, arrival, position, busy, active, onUpdate }: {
+function PlanStop({ delivery, arrival, position, busy, showStatus, closable, onUpdate }: {
   delivery: Delivery;
   arrival: string | null;
   position: number;
   busy: boolean;
-  active: boolean;
+  showStatus: boolean;
+  closable: boolean;
   onUpdate: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
+  // Quem encerra a parada é o motorista. A operação só registra por ele quando precisa, por isso os botões ficam guardados.
+  const [closing, setClosing] = useState(false);
+  const note = delivery.failureReason ? failureReasonLabels[delivery.failureReason] : arrival && `Previsão ${formatTime(arrival)}`;
   return (
-    <li>
-      <span className={`stop-number${delivery.priority === 'HIGH' ? ' urgent' : ''}`}>{position}</span>
-      <div className="stop-text">
-        <span className="line">
+    <li className="block">
+      <div className="route-stop">
+        <span className={`stop-number${delivery.priority === 'HIGH' ? ' urgent' : ''}`}>{position}</span>
+        <span className="row-text">
           <strong>{delivery.description}</strong>
-          <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
+          <span className="muted small">{delivery.deliveryAddress}</span>
+          {note && <span className="muted small">{note}</span>}
         </span>
-        <span className="muted">{delivery.deliveryAddress}{arrival && `, previsão ${formatTime(arrival)}`}</span>
-        {active && delivery.status === 'IN_TRANSIT' && (
-          <div className="actions">
-            <button type="button" className="outline" disabled={busy}
-                    onClick={() => void onUpdate(() => api.changeDeliveryStatus(delivery.id, 'DELIVERED'))}>Entregue</button>
-            <FailureForm busy={busy} onConfirm={(reason) => void onUpdate(() => api.failDelivery(delivery.id, reason))} />
-            <a className="button" target="_blank" rel="noreferrer"
-               href={`https://www.google.com/maps/dir/?api=1&destination=${delivery.deliveryLatitude},${delivery.deliveryLongitude}`}>
-              Abrir no GPS
-            </a>
-          </div>
-        )}
+        {closable ? (
+          <button type="button" aria-expanded={closing} aria-label={`Registrar o resultado de ${delivery.description}`}
+                  onClick={() => setClosing(!closing)}>{closing ? 'Voltar' : 'Registrar'}</button>
+        ) : showStatus && <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />}
       </div>
+      {closable && closing && (
+        <div className="actions">
+          <button type="button" className="primary" disabled={busy}
+                  onClick={() => void onUpdate(() => api.changeDeliveryStatus(delivery.id, 'DELIVERED'))}>Entregue</button>
+          <FailureForm busy={busy} onConfirm={(reason) => void onUpdate(() => api.failDelivery(delivery.id, reason))} />
+        </div>
+      )}
     </li>
   );
 }

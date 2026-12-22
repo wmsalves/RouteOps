@@ -54,6 +54,27 @@ export function currentPlan(plans: RoutePlan[]): RoutePlan | null {
   return earliest('IN_PROGRESS') ?? earliest('PLANNED') ?? null;
 }
 
+export interface PlanGroup {
+  title: string;
+  icon: 'vehicles' | 'waiting' | 'done';
+  plans: RoutePlan[];
+}
+
+/** Separa as rotas pelo que falta fazer nelas. As abertas vêm da data mais próxima; as encerradas, da mais recente. */
+export function groupPlans(plans: RoutePlan[]): PlanGroup[] {
+  const byDate = (a: RoutePlan, b: RoutePlan) => a.plannedDate.localeCompare(b.plannedDate);
+  const groups: PlanGroup[] = [
+    { title: 'Em andamento', icon: 'vehicles', plans: plans.filter((plan) => plan.status === 'IN_PROGRESS').sort(byDate) },
+    { title: 'A iniciar', icon: 'waiting', plans: plans.filter((plan) => plan.status === 'PLANNED').sort(byDate) },
+    {
+      title: 'Encerradas',
+      icon: 'done',
+      plans: plans.filter((plan) => plan.status === 'COMPLETED' || plan.status === 'CANCELLED').sort((a, b) => byDate(b, a)),
+    },
+  ];
+  return groups.filter((group) => group.plans.length > 0);
+}
+
 /** Caminho desenhado no mapa: sai do centro de distribuição e passa pelas entregas na ordem recebida. */
 export function routeLine(depot: Depot, deliveries: Delivery[]): [number, number][] {
   if (deliveries.length === 0) return [];
