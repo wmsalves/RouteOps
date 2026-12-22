@@ -26,6 +26,7 @@ COPY --from=api /build/app/routeops.jar ./
 
 # Uma execução de verdade ensina ao Java quais classes carregar; com esse cache, a partida gasta muito menos CPU.
 # Precisa ser o mesmo Java e o mesmo jar da imagem final. O banco e o segredo só existem nesta etapa.
+# O banco é desligado no fim: alguns construtores, como o do Render, só encerram a etapa quando não sobra processo.
 FROM runtime AS training
 RUN apk add --no-cache postgresql17 \
     && install -d -o postgres /run/postgresql /tmp/db \
@@ -41,6 +42,7 @@ RUN su postgres -s /bin/sh -c "pg_ctl -D /tmp/db -w start" \
          http://127.0.0.1:8080/api/v1/demo/sessions \
     && kill "$app" \
     && { wait "$app" || true; } \
+    && su postgres -s /bin/sh -c "pg_ctl -D /tmp/db -w stop" \
     && test -s /app/routeops.aot
 
 FROM runtime
