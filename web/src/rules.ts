@@ -1,12 +1,11 @@
-import type { Delivery, DeliveryStatus, Role, RoutePlan } from './api/types';
+import type { Delivery, DeliveryStatus, Depot, Role, RoutePlan } from './api/types';
 
 export function isBackOffice(role: Role): boolean {
   return role === 'ADMIN' || role === 'OPERATOR';
 }
 
 /**
- * Próximo status oferecido na tela. CREATED fica de fora de propósito: uma entrega só deve ser
- * planejada por um plano de rota, porque a API não deixa uma entrega já PLANNED entrar em um plano.
+ * Próximo status oferecido na tela. CREATED fica de fora porque só a criação de uma rota planeja uma entrega.
  */
 export function nextDeliveryStatus(status: DeliveryStatus): DeliveryStatus | null {
   if (status === 'PLANNED') return 'IN_TRANSIT';
@@ -14,12 +13,20 @@ export function nextDeliveryStatus(status: DeliveryStatus): DeliveryStatus | nul
   return null;
 }
 
+export function isFinished(status: DeliveryStatus): boolean {
+  return status === 'DELIVERED' || status === 'FAILED' || status === 'CANCELLED';
+}
+
+export function canRescheduleDelivery(delivery: Delivery): boolean {
+  return delivery.status === 'FAILED' && !delivery.rescheduledAs;
+}
+
 export function canEditDelivery(delivery: Delivery): boolean {
-  return delivery.status === 'CREATED' || delivery.status === 'PLANNED';
+  return delivery.status === 'CREATED';
 }
 
 export function canCancelDelivery(delivery: Delivery): boolean {
-  return delivery.status !== 'DELIVERED' && delivery.status !== 'CANCELLED';
+  return !isFinished(delivery.status);
 }
 
 export type RoutePlanAction = 'start' | 'complete' | 'cancel';
@@ -30,18 +37,25 @@ export function routePlanActions(plan: RoutePlan, role: Role): RoutePlanAction[]
   return [];
 }
 
-/** Caminho desenhado no mapa: cada entrega vai da coleta ao destino antes de seguir para a próxima. */
-export function routeLine(deliveries: Delivery[]): [number, number][] {
-  return deliveries.flatMap((delivery): [number, number][] => [
-    [delivery.pickupLatitude, delivery.pickupLongitude],
-    [delivery.deliveryLatitude, delivery.deliveryLongitude],
-  ]);
+/** Caminho desenhado no mapa: sai do centro de distribuição e passa pelas entregas na ordem recebida. */
+export function routeLine(depot: Depot, deliveries: Delivery[]): [number, number][] {
+  if (deliveries.length === 0) return [];
+  return [
+    [depot.latitude, depot.longitude],
+    ...deliveries.map((delivery): [number, number] => [delivery.deliveryLatitude, delivery.deliveryLongitude]),
+  ];
 }
 
-export function moveItem<T>(items: T[], index: number, offset: -1 | 1): T[] {
-  const target = index + offset;
-  if (target < 0 || target >= items.length) return items;
+/** Ordem da fila: urgentes primeiro, depois quem tem o limite mais cedo e quem espera há mais tempo. */
+export function compareUrgency(a: Delivery, b: Delivery): number {
+  return Number(b.priority === 'HIGH') - Number(a.priority === 'HIGH')
+    || a.windowEnd.localeCompare(b.windowEnd) || a.createdAt.localeCompare(b.createdAt);
+}
+
+/** Tira o item de uma posição e o coloca em outra, deslocando os demais. */
+export function moveItem<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || to < 0 || to >= items.length) return items;
   const moved = [...items];
-  [moved[index], moved[target]] = [moved[target], moved[index]];
+  moved.splice(to, 0, ...moved.splice(from, 1));
   return moved;
 }

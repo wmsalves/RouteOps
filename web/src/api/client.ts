@@ -1,3 +1,5 @@
+import { translateMessage } from './messages';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string>;
@@ -13,7 +15,7 @@ export class ApiError extends Error {
 export async function toApiError(response: Response): Promise<ApiError> {
   try {
     const problem = await response.json();
-    return new ApiError(response.status, problem.detail ?? problem.title ?? 'Erro inesperado', problem.errors ?? {});
+    return new ApiError(response.status, translateMessage(problem.detail ?? problem.title ?? 'Erro inesperado'), problem.errors ?? {});
   } catch {
     return new ApiError(response.status, 'Não foi possível falar com a API');
   }

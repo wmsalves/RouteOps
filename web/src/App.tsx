@@ -6,18 +6,19 @@ import { AccountPage } from './pages/AccountPage';
 import { DeliveriesPage } from './pages/DeliveriesPage';
 import { DriversPage, VehiclesPage } from './pages/FleetPages';
 import { LoginPage } from './pages/LoginPage';
+import { PlanningPage } from './pages/PlanningPage';
 import { RoutePlansPage } from './pages/RoutePlansPage';
 import { UsersPage } from './pages/UsersPage';
 import { isBackOffice } from './rules';
 
 function BackOfficeOnly({ children }: { children: ReactNode }) {
   const { role } = useSession();
-  return isBackOffice(role) ? children : <Navigate to="/entregas" replace />;
+  return isBackOffice(role) ? children : <Navigate to="/rotas" replace />;
 }
 
 function AdminOnly({ children }: { children: ReactNode }) {
   const { role } = useSession();
-  return role === 'ADMIN' ? children : <Navigate to="/entregas" replace />;
+  return role === 'ADMIN' ? children : <Navigate to="/planejar" replace />;
 }
 
 function AppRoutes() {
@@ -27,13 +28,14 @@ function AppRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
+        <Route path="/planejar" element={<BackOfficeOnly><PlanningPage /></BackOfficeOnly>} />
         <Route path="/entregas" element={<DeliveriesPage />} />
-        <Route path="/planos" element={<RoutePlansPage />} />
+        <Route path="/rotas" element={<RoutePlansPage />} />
         <Route path="/motoristas" element={<BackOfficeOnly><DriversPage /></BackOfficeOnly>} />
         <Route path="/veiculos" element={<BackOfficeOnly><VehiclesPage /></BackOfficeOnly>} />
         <Route path="/usuarios" element={<AdminOnly><UsersPage /></AdminOnly>} />
         <Route path="/conta" element={<AccountPage />} />
-        <Route path="*" element={<Navigate to="/entregas" replace />} />
+        <Route path="*" element={<Navigate to="/planejar" replace />} />
       </Route>
     </Routes>
   );

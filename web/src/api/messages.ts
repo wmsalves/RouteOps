@@ -1,0 +1,26 @@
+/** A API responde em inglês; aqui ficam as mensagens que aparecem no uso normal da tela. */
+const translations: [RegExp, string][] = [
+  [/^Email or password is incorrect$/, 'E-mail ou senha incorretos.'],
+  [/^Too many failed login attempts/, 'Muitas tentativas de login. Aguarde alguns minutos e tente de novo.'],
+  [/^The current password is incorrect$/, 'A senha atual está incorreta.'],
+  [/^A user with email (.+) already exists$/, 'Já existe um usuário com o e-mail $1.'],
+  [/^A driver with this user or license/, 'Já existe um motorista com este usuário ou CNH.'],
+  [/^A vehicle with plate (.+) already exists$/, 'Já existe um veículo com a placa $1.'],
+  [/^The driver already has an open route plan/, 'Este motorista já tem uma rota aberta nesta data.'],
+  [/^The vehicle already has an open route plan/, 'Este veículo já tem uma rota aberta nesta data.'],
+  [/^The load of (\d+) kg exceeds the vehicle capacity of (\d+) kg$/, 'A carga de $1 kg passa da capacidade do veículo, de $2 kg.'],
+  [/^At least one delivery would arrive after its window ends$/, 'Pelo menos uma entrega chegaria depois do limite.'],
+  [/^Every delivery must be delivered, failed or cancelled/, 'Encerre todas as entregas antes de concluir a rota.'],
+  [/^A plan with deliveries already in transit cannot be cancelled$/, 'A rota já tem entregas em andamento e não pode ser cancelada.'],
+  [/^This delivery was already rescheduled$/, 'Esta entrega já foi reagendada.'],
+  [/^Delivery status cannot transition/, 'A situação desta entrega mudou. Atualize a página e tente de novo.'],
+  [/^Delivery details cannot be changed/, 'Esta entrega já está em uma rota e não pode mais ser editada.'],
+  [/(was modified by another request|is at version \d+)/, 'Outra pessoa alterou esta entrega. Atualize a página e tente de novo.'],
+  [/^The delivery window must start before it ends$/, 'O início da janela precisa ser antes do fim.'],
+  [/^One or more fields are invalid$/, 'Confira os campos'],
+];
+
+export function translateMessage(message: string): string {
+  const found = translations.find(([pattern]) => pattern.test(message));
+  return found ? message.replace(found[0], found[1]) : message;
+}

@@ -1,12 +1,16 @@
 import { queryString, request } from './client';
 import type {
+  DailyOverview,
   Delivery,
   DeliveryDetails,
   DeliveryPriority,
   DeliveryStatus,
+  Depot,
   Driver,
+  FailureReason,
   Page,
   Role,
+  RouteEstimate,
   RoutePlan,
   RouteSuggestion,
   User,
@@ -28,7 +32,21 @@ export const api = {
   changeDeliveryStatus: (id: string, status: DeliveryStatus) =>
     request<Delivery>(`/api/v1/deliveries/${id}/status`, { method: 'PATCH', body: { status } }),
   cancelDelivery: (id: string) => request<Delivery>(`/api/v1/deliveries/${id}/cancel`, { method: 'POST' }),
-  allDeliveries: () => request<Page<Delivery>>(`/api/v1/deliveries${queryString({ size: MAX_PAGE_SIZE })}`),
+  failDelivery: (id: string, reason: FailureReason) =>
+    request<Delivery>(`/api/v1/deliveries/${id}/fail`, { method: 'POST', body: { reason } }),
+  rescheduleDelivery: (id: string) => request<Delivery>(`/api/v1/deliveries/${id}/reschedule`, { method: 'POST' }),
+  /** Percorre todas as páginas: uma entrega antiga na fila não pode ficar fora do planejamento. */
+  allWaitingDeliveries: async (): Promise<Delivery[]> => {
+    const waiting = new Map<string, Delivery>();
+    for (let page = 0; ; page++) {
+      const result = await api.listDeliveries({ page, size: MAX_PAGE_SIZE, status: 'CREATED' });
+      result.content.forEach((delivery) => waiting.set(delivery.id, delivery));
+      if (result.last) return [...waiting.values()];
+    }
+  },
+
+  overview: (date?: string) => request<DailyOverview>(`/api/v1/dashboard${queryString({ date })}`),
+  depot: () => request<Depot>('/api/v1/depot'),
 
   listDrivers: (page = 0, size = MAX_PAGE_SIZE) =>
     request<Page<Driver>>(`/api/v1/drivers${queryString({ page, size })}`),
@@ -37,13 +55,16 @@ export const api = {
 
   listVehicles: (page = 0, size = MAX_PAGE_SIZE) =>
     request<Page<Vehicle>>(`/api/v1/vehicles${queryString({ page, size })}`),
-  createVehicle: (body: { plate: string; model: string }) =>
+  createVehicle: (body: { plate: string; model: string; capacityKg: number }) =>
     request<Vehicle>('/api/v1/vehicles', { method: 'POST', body }),
 
   listRoutePlans: (page = 0, size = 20) =>
     request<Page<RoutePlan>>(`/api/v1/route-plans${queryString({ page, size })}`),
   createRoutePlan: (body: { driverId: string; vehicleId: string; plannedDate: string; deliveryIds: string[] }) =>
     request<RoutePlan>('/api/v1/route-plans', { method: 'POST', body }),
+  routePlanDeliveries: (id: string) => request<Delivery[]>(`/api/v1/route-plans/${id}/deliveries`),
+  estimateRoute: (deliveryIds: string[]) =>
+    request<RouteEstimate>('/api/v1/route-plans/estimates', { method: 'POST', body: { deliveryIds } }),
   suggestRouteOrder: (deliveryIds: string[]) =>
     request<RouteSuggestion>('/api/v1/route-plans/route-suggestions', { method: 'POST', body: { deliveryIds } }),
   runRoutePlanAction: (id: string, action: 'start' | 'complete' | 'cancel') =>

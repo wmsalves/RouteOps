@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/resources';
 import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, Field, PageHeader, Pagination, useAction } from '../components/common';
+import { formatKg } from '../labels';
 import { useAsync } from '../useAsync';
 
 const PAGE_SIZE = 20;
@@ -81,14 +82,16 @@ export function VehiclesPage() {
   const [page, setPage] = useState(0);
   const [plate, setPlate] = useState('');
   const [model, setModel] = useState('');
+  const [capacityKg, setCapacityKg] = useState('');
   const vehicles = useAsync(() => api.listVehicles(page, PAGE_SIZE), [page]);
   const { error, busy, run } = useAction();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (await run(() => api.createVehicle({ plate, model }))) {
+    if (await run(() => api.createVehicle({ plate, model, capacityKg: Number(capacityKg) }))) {
       setPlate('');
       setModel('');
+      setCapacityKg('');
       await vehicles.reload();
     }
   }
@@ -104,6 +107,10 @@ export function VehiclesPage() {
         <Field label="Modelo">
           <input required value={model} onChange={(event) => setModel(event.target.value)} />
         </Field>
+        <Field label="Capacidade (kg)">
+          <input type="number" required min={1} max={50000} step={1} value={capacityKg}
+                 onChange={(event) => setCapacityKg(event.target.value)} />
+        </Field>
         <ErrorMessage message={error} />
         <div className="form-actions"><button className="primary" type="submit" disabled={busy}>Cadastrar</button></div>
       </form>
@@ -113,10 +120,10 @@ export function VehiclesPage() {
       {vehicles.data && vehicles.data.content.length > 0 && (
         <div className="table-wrapper">
           <table>
-            <thead><tr><th>Placa</th><th>Modelo</th></tr></thead>
+            <thead><tr><th>Placa</th><th>Modelo</th><th className="number">Capacidade</th></tr></thead>
             <tbody>
               {vehicles.data.content.map((vehicle) => (
-                <tr key={vehicle.id}><td>{vehicle.plate}</td><td>{vehicle.model}</td></tr>
+                <tr key={vehicle.id}><td>{vehicle.plate}</td><td>{vehicle.model}</td><td className="number">{formatKg(vehicle.capacityKg)}</td></tr>
               ))}
             </tbody>
           </table>
