@@ -23,6 +23,17 @@ jobs:
           cache: maven
       - name: Build and test
         run: ./mvnw --batch-mode verify
+      # Sem Docker, o Testcontainers pula os testes e o build passa; aqui eles são obrigatórios.
+      - name: Require the integration tests
+        run: |
+          report=target/failsafe-reports/failsafe-summary.xml
+          cat "$report"
+          completed=$(sed -n 's:.*<completed>\([0-9]*\)</completed>.*:\1:p' "$report")
+          skipped=$(sed -n 's:.*<skipped>\([0-9]*\)</skipped>.*:\1:p' "$report")
+          if [ "${completed:-0}" -eq 0 ] || [ "${skipped:-1}" -ne 0 ]; then
+            echo "::error::Integration tests were skipped (completed: ${completed:-none}, skipped: ${skipped:-unknown})"
+            exit 1
+          fi
 
   web:
     runs-on: ubuntu-latest

@@ -113,7 +113,7 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 ./mvnw verify
 ```
 
-`test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker; without it, those tests are skipped and the build still succeeds. The CI workflow executes `verify` on every pull request and push to `main`.
+`test` runs fast domain unit tests. `verify` also runs endpoint integration tests against an ephemeral, real PostgreSQL container and therefore requires Docker; without it, those tests are skipped and the build still succeeds. The CI workflow executes `verify` on every pull request and push to `main`. There, a skipped integration test fails the build.
 
 ## Web console
 
