@@ -394,6 +394,7 @@ class RoutePlanIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loadKg").value(200))
                 .andExpect(jsonPath("$.stops[1].late").value(false))
+                .andExpect(jsonPath("$.approximate").value(true))
                 .andReturn().getResponse().getContentAsString();
         String arrival = JsonPath.read(estimate, "$.stops[1].arrival");
 
@@ -437,6 +438,25 @@ class RoutePlanIT {
                 .andExpect(jsonPath("$[1].id").value(first));
         perform(get("/api/v1/route-plans/{id}/deliveries", planId), otherDriverToken)
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldDrawThePathFromTheDepotAndHideItFromOtherDrivers() throws Exception {
+        String delivery = createDeliveryAt("-19.93", "HIGH");
+
+        perform(post("/api/v1/route-plans/paths")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deliveryIds\":[\"%s\"]}".formatted(delivery)), operatorToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points.length()").value(2))
+                .andExpect(jsonPath("$.points[1][0]").value(-19.93))
+                .andExpect(jsonPath("$.approximate").value(true));
+
+        String planId = planIdOf(createPlan(driverId, delivery));
+        perform(get("/api/v1/route-plans/{id}/path", planId), driverToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points.length()").value(2));
+        perform(get("/api/v1/route-plans/{id}/path", planId), otherDriverToken).andExpect(status().isNotFound());
     }
 
     private ResultActions suggest(String... deliveryIds) throws Exception {

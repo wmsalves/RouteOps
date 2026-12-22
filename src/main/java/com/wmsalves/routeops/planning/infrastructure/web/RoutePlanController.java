@@ -3,6 +3,7 @@ package com.wmsalves.routeops.planning.infrastructure.web;
 import com.wmsalves.routeops.deliveries.infrastructure.web.DeliveryResponse;
 import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
 import com.wmsalves.routeops.planning.application.CreateRoutePlanCommand;
+import com.wmsalves.routeops.planning.application.RoadNetwork.RoadPath;
 import com.wmsalves.routeops.planning.application.RouteEstimate;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
 import com.wmsalves.routeops.planning.application.RouteSuggestion;
@@ -82,6 +83,18 @@ public class RoutePlanController {
                 .map(DeliveryResponse::from).toList();
     }
 
+    @GetMapping("/{id}/path")
+    @Operation(summary = "Get the path of a route plan along the streets, starting at the depot")
+    RoutePathResponse path(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
+        return RoutePathResponse.from(service.pathOf(id, AuthenticatedDriver.userIdOf(authentication)));
+    }
+
+    @PostMapping("/paths")
+    @Operation(summary = "Get the path of a stop order along the streets without saving anything")
+    RoutePathResponse path(@Valid @RequestBody RouteStopsRequest request) {
+        return RoutePathResponse.from(service.pathOf(request.deliveryIds()));
+    }
+
     @PostMapping("/estimates")
     @Operation(summary = "Estimate arrivals, distance and load of a stop order without saving anything")
     @ApiResponses({
@@ -147,6 +160,15 @@ public class RoutePlanController {
     }
 
     public record RouteStopsRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> deliveryIds) {
+    }
+
+    /** Pares de latitude e longitude; aproximado quando são linhas retas entre as paradas. */
+    public record RoutePathResponse(List<double[]> points, boolean approximate) {
+
+        static RoutePathResponse from(RoadPath path) {
+            return new RoutePathResponse(path.points().stream()
+                    .map(point -> new double[]{point.latitude(), point.longitude()}).toList(), path.approximate());
+        }
     }
 
     public record RoutePlanResponse(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,

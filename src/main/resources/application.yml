@@ -33,8 +33,8 @@ routeops:
       latitude: ${DEPOT_LATITUDE:-19.9530}
       longitude: ${DEPOT_LONGITUDE:-44.0150}
     departure-time: ${PLANNING_DEPARTURE_TIME:08:00}
+    # Velocidade e fator valem quando não há servidor de rotas ou ele não responde: linha reta vezes o fator.
     average-speed-kmh: ${PLANNING_AVERAGE_SPEED_KMH:25}
-    # Aproxima a distância pelas ruas a partir da linha reta.
     road-factor: ${PLANNING_ROAD_FACTOR:1.3}
     service-time: ${PLANNING_SERVICE_TIME:PT10M}
   outbound:
@@ -42,6 +42,11 @@ routeops:
     user-agent: ${OUTBOUND_USER_AGENT:RouteOps/0.1 (+https://github.com/wmsalves/routeops)}
     timeout: ${OUTBOUND_TIMEOUT:PT4S}
     minimum-interval: ${OUTBOUND_MINIMUM_INTERVAL:PT1.2S}
+  routing:
+    # Servidor OSRM; vazio usa sempre a linha reta. Ele recebe as coordenadas das entregas.
+    url: ${ROUTING_URL:}
+    # Os tempos do OSRM supõem ruas livres.
+    traffic-factor: ${ROUTING_TRAFFIC_FACTOR:1.5}
   geocoding:
     # Vazio desliga a busca. Ela envia o endereço digitado ao servidor configurado.
     url: ${GEOCODING_URL:}

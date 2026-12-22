@@ -13,7 +13,7 @@ import java.util.List;
  * que encurtar o caminho.
  *
  * <p>É uma heurística (vizinho mais próximo, seguido de inversões e mudanças de posição): não garante a menor
- * distância possível. As distâncias são estimadas pela linha reta, então servem para comparar ordens.
+ * distância possível.
  */
 public final class RouteOptimizer {
 
@@ -42,20 +42,20 @@ public final class RouteOptimizer {
     /** Parte também da ordem recebida, assim a sugestão nunca é pior do que ela dentro da faixa. */
     private static List<RouteStop> bestOrder(List<RouteStop> tier, Progress start, RoutingProfile profile) {
         List<RouteStop> byDeadline = tier.stream().sorted(Comparator.comparing(RouteStop::windowEnd)).toList();
-        return List.of(tier, nearestNeighbor(tier, start.position()), byDeadline).stream()
+        return List.of(tier, nearestNeighbor(tier, start.position(), profile.travel()), byDeadline).stream()
                 .map(candidate -> improve(candidate, start, profile))
                 .min(Comparator.comparingDouble(order -> cost(order, start, profile)))
                 .orElseThrow();
     }
 
-    private static List<RouteStop> nearestNeighbor(List<RouteStop> stops, GeoPoint origin) {
+    private static List<RouteStop> nearestNeighbor(List<RouteStop> stops, GeoPoint origin, TravelTable travel) {
         List<RouteStop> remaining = new ArrayList<>(stops);
         List<RouteStop> order = new ArrayList<>();
         GeoPoint current = origin;
         while (!remaining.isEmpty()) {
             GeoPoint from = current;
             RouteStop next = remaining.stream()
-                    .min(Comparator.comparingDouble(stop -> from.distanceKmTo(stop.location())))
+                    .min(Comparator.comparingDouble(stop -> travel.between(from, stop.location()).km()))
                     .orElseThrow();
             remaining.remove(next);
             order.add(next);

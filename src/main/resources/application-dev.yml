@@ -7,7 +7,9 @@ spring:
     password: ""
 
 routeops:
-  # Servidor público: serve para experimentar, não para uso intenso nem para endereços reais de clientes.
+  # Servidores públicos: servem para experimentar, não para uso intenso nem para endereços reais de clientes.
+  routing:
+    url: https://router.project-osrm.org
   geocoding:
     url: https://nominatim.openstreetmap.org
   security:

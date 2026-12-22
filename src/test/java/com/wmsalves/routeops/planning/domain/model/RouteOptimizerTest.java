@@ -19,7 +19,7 @@ class RouteOptimizerTest {
     private static final GeoPoint DEPOT = new GeoPoint(-19.95, -44.01);
     /** Rápido o bastante para nenhuma rota destes testes atrasar por acaso. */
     private static final RoutingProfile FAST =
-            new RoutingProfile(DEPOT, LocalTime.of(8, 0), 10_000, 1, Duration.ZERO);
+            new RoutingProfile(DEPOT, LocalTime.of(8, 0), Duration.ZERO, new StraightLineTravel(10_000, 1));
 
     @Test
     void shouldVisitStopsAlongALineStartingNearTheDepot() {
@@ -42,7 +42,8 @@ class RouteOptimizerTest {
 
     @Test
     void shouldTakeALongerRouteToArriveBeforeAWindowEnds() {
-        RoutingProfile profile = new RoutingProfile(DEPOT, LocalTime.of(8, 0), 25, 1, Duration.ofMinutes(10));
+        RoutingProfile profile = new RoutingProfile(DEPOT, LocalTime.of(8, 0), Duration.ofMinutes(10),
+                new StraightLineTravel(25, 1));
         RouteStop near = stop(-19.93, DeliveryPriority.NORMAL);
         RouteStop farAndUrgent = new RouteStop(UUID.randomUUID(), new GeoPoint(-19.87, -44.01),
                 DeliveryPriority.NORMAL, 10, OPEN, LocalTime.of(8, 25));
@@ -52,6 +53,18 @@ class RouteOptimizerTest {
         assertThat(route).containsExactly(farAndUrgent, near);
         assertThat(RouteSchedule.of(route, profile).hasLateArrival()).isFalse();
         assertThat(RouteSchedule.of(List.of(near, farAndUrgent), profile).hasLateArrival()).isTrue();
+    }
+
+    @Test
+    void shouldRespectOneWayDistances() {
+        RouteStop first = stop(-19.94, DeliveryPriority.NORMAL);
+        RouteStop second = stop(-19.93, DeliveryPriority.NORMAL);
+        TravelTable oneWay = (from, to) ->
+                from.equals(first.location()) && to.equals(second.location()) ? new TravelTable.Leg(50, 1)
+                        : new TravelTable.Leg(from.equals(DEPOT) && to.equals(second.location()) ? 2 : 1, 1);
+        RoutingProfile profile = new RoutingProfile(DEPOT, LocalTime.of(8, 0), Duration.ZERO, oneWay);
+
+        assertThat(RouteOptimizer.optimize(List.of(first, second), profile)).containsExactly(second, first);
     }
 
     @Test

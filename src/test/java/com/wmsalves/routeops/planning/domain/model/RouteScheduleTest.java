@@ -15,7 +15,7 @@ class RouteScheduleTest {
 
     /** Um grau de latitude mede cerca de 111,19 km, percorrido aqui em uma hora. */
     private static final RoutingProfile PROFILE = new RoutingProfile(new GeoPoint(0, 0), LocalTime.of(8, 0),
-            111.195, 1, Duration.ofMinutes(10));
+            Duration.ofMinutes(10), new StraightLineTravel(111.195, 1));
 
     @Test
     void shouldAddTravelAndServiceTimeFromTheDepot() {
@@ -55,7 +55,8 @@ class RouteScheduleTest {
 
     @Test
     void shouldMultiplyTheStraightLineByTheRoadFactor() {
-        RoutingProfile winding = new RoutingProfile(new GeoPoint(0, 0), LocalTime.of(8, 0), 50, 1.5, Duration.ZERO);
+        RoutingProfile winding = new RoutingProfile(new GeoPoint(0, 0), LocalTime.of(8, 0), Duration.ZERO,
+                new StraightLineTravel(50, 1.5));
 
         assertThat(RouteSchedule.of(List.of(stop(1, 8, 18)), winding).distanceKm()).isCloseTo(166.79, within(0.01));
     }

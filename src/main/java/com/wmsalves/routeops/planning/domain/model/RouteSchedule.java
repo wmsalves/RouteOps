@@ -42,10 +42,10 @@ public record RouteSchedule(double distanceKm, LocalTime finish, List<Arrival> a
 
         /** Quem chega antes da janela espera ela abrir. */
         Progress advance(RouteStop stop, RoutingProfile profile) {
-            double legKm = profile.roadKm(position, stop.location());
-            double arrival = Math.max(freeMinute + profile.travelMinutes(legKm), minuteOf(stop.windowStart()));
+            TravelTable.Leg leg = profile.travel().between(position, stop.location());
+            double arrival = Math.max(freeMinute + leg.minutes(), minuteOf(stop.windowStart()));
             double late = Math.max(0, arrival - minuteOf(stop.windowEnd()));
-            return new Progress(stop.location(), km + legKm, arrival,
+            return new Progress(stop.location(), km + leg.km(), arrival,
                     arrival + profile.serviceTime().toSeconds() / 60.0, lateMinutes + late);
         }
 
