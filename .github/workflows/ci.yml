@@ -78,7 +78,9 @@ jobs:
         run: docker build --tag routeops .
       - name: Start the demo
         run: |
-          docker run --detach --name routeops --network host \
+          metrics_token=$(openssl rand -hex 32)
+          echo "METRICS_TOKEN=$metrics_token" >> "$GITHUB_ENV"
+          docker run --detach --name routeops --network host --env METRICS_TOKEN="$metrics_token" \
             --env PORT=10000 --env SPRING_PROFILES_ACTIVE=demo --env JWT_SECRET="$(openssl rand -hex 32)" \
             --env SERVER_FORWARD_HEADERS_STRATEGY=native --env SERVER_TOMCAT_REMOTEIP_REMOTE_IP_HEADER=CF-Connecting-IP routeops
           curl --silent --fail --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null \
@@ -110,6 +112,10 @@ jobs:
           expect 401 /api/v1/users
           expect 403 /api/v1/users --header "Authorization: Bearer $operator"
           expect 403 /api/v1/users --header "Authorization: Bearer $driver"
+
+          expect 401 /actuator/prometheus
+          curl --silent --fail --header "Authorization: Bearer $METRICS_TOKEN" "$base/actuator/prometheus" \
+            | grep '^routeops_deliveries_finished_total'
 
           # Same visitor through changing proxies, as on Render: the login limit must follow the visitor
           failed_login() { # expected status, visitor, proxy
