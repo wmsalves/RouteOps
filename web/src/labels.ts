@@ -54,6 +54,16 @@ export function formatTime(time: string): string {
   return time.slice(0, 5);
 }
 
+/** Hora no fuso do navegador. */
+export function formatClock(instant: string): string {
+  return new Date(instant).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** "Hoje às 14:20", no fuso do navegador. */
+export function formatMoment(instant: string, today = new Date()): string {
+  return `${formatDay(toIsoDate(new Date(instant)), today)} às ${formatClock(instant)}`;
+}
+
 /** Data no fuso do navegador, no formato que a API usa. */
 export function toIsoDate(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');

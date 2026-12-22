@@ -59,6 +59,15 @@ class DeliveryEntity {
     @Column(name = "rescheduled_as")
     UUID rescheduledAs;
 
+    @Column(name = "received_by", length = 120)
+    String receivedBy;
+
+    @Column(length = 8000)
+    String signature;
+
+    @Column(name = "delivered_at")
+    Instant deliveredAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     Instant createdAt;
 

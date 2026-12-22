@@ -7,6 +7,7 @@ import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
+import com.wmsalves.routeops.deliveries.domain.model.ProofOfDelivery;
 import com.wmsalves.routeops.fleet.application.DriverService;
 import com.wmsalves.routeops.fleet.application.VehicleService;
 import com.wmsalves.routeops.fleet.domain.model.Driver;
@@ -55,6 +56,17 @@ class DemoScenario {
 
     static final String OPERATOR_EMAIL = "operador@routeops.local";
     static final String DRIVER_EMAIL = "motorista@routeops.local";
+
+    /** Nomes fictícios de quem recebe, repetidos em ordem. */
+    private static final List<String> RECIPIENTS =
+            List.of("Helena Souza", "Portaria, Sr. Amaral", "Rafael Nunes", "Cláudia Reis", "Recepção, Bianca");
+    private static final List<String> SIGNATURES = List.of(
+            "M40 82L52 40L60 30L62 44L56 78L70 58L84 56L86 74L98 60L110 58L112 76L126 40L132 28L130 52L128 78L144 60"
+                    + "L156 62L154 78L170 64L186 60L204 70L236 56M36 96L120 90L240 86",
+            "M48 40L72 32L88 44L78 60L56 64L84 70L92 86L70 94L50 88M104 78L116 58L126 76L138 56L148 78L166 50L172 34"
+                    + "L168 80L186 62L198 78L214 60L250 66",
+            "M50 90L58 34L82 30L88 48L62 60L92 90M104 82L112 64L124 66L122 82L134 66L146 82L156 40L152 84L172 66"
+                    + "L186 84L200 64L228 72M60 104L230 96");
 
     private static final LocalTime MORNING = LocalTime.of(8, 0);
     private static final LocalTime AFTERNOON = LocalTime.of(13, 0);
@@ -257,12 +269,23 @@ class DemoScenario {
             if (script == Script.WITH_PROBLEMS && index == 2) {
                 deliveryService.fail(deliveryId, FailureReason.RECIPIENT_ABSENT, DeliveryAccess.unrestricted());
             } else {
-                deliveryService.changeStatus(deliveryId, DeliveryStatus.DELIVERED, DeliveryAccess.unrestricted());
+                deliveryService.deliver(deliveryId, proof(index, stops.get(index).plannedArrival(), now),
+                        DeliveryAccess.unrestricted());
             }
         }
         if (stops.stream().allMatch(stop -> statusOf(stop.deliveryId()).isFinished())) {
             routePlanService.complete(plan.getId(), Optional.empty());
         }
+    }
+
+    /** Perto do horário previsto: refeitos no meio do dia, os dados mostrariam tudo entregue no mesmo minuto. */
+    private ProofOfDelivery proof(int index, LocalTime plannedArrival, LocalTime now) {
+        LocalTime arrival = plannedArrival.plusMinutes(2 + index * 3L % 7);
+        LocalTime received = arrival.isBefore(now) ? arrival : now;
+        // Uma em cada quatro fica sem assinatura, como acontece na rua.
+        String signature = index % 4 == 3 ? null : SIGNATURES.get(index % SIGNATURES.size());
+        return new ProofOfDelivery(RECIPIENTS.get(index % RECIPIENTS.size()), signature,
+                now().toLocalDate().atTime(received).atZone(settings.timeZone()).toInstant());
     }
 
     private DeliveryStatus statusOf(UUID deliveryId) {

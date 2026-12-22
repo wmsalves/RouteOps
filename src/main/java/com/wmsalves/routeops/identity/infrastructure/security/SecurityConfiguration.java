@@ -50,7 +50,8 @@ class SecurityConfiguration {
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/deliveries/**").hasAnyRole(ALL_ROLES)
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/deliveries/*/status").hasAnyRole(ALL_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/api/v1/deliveries/*/fail").hasAnyRole(ALL_ROLES)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/deliveries/*/deliver",
+                                "/api/v1/deliveries/*/fail").hasAnyRole(ALL_ROLES)
                         .requestMatchers("/api/v1/deliveries/**").hasAnyRole(BACK_OFFICE_ROLES)
                         .requestMatchers("/api/v1/dashboard", "/api/v1/addresses").hasAnyRole(BACK_OFFICE_ROLES)
                         .requestMatchers("/api/v1/drivers/**", "/api/v1/vehicles/**").hasAnyRole(BACK_OFFICE_ROLES)

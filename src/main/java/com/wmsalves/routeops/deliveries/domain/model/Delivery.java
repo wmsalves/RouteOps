@@ -13,10 +13,11 @@ import java.util.UUID;
 
 public class Delivery {
 
+    /** Encerrar uma entrega exige mais do que a situação: um comprovante em deliver ou um motivo em fail. */
     private static final Map<DeliveryStatus, Set<DeliveryStatus>> ALLOWED_TRANSITIONS = Map.of(
             DeliveryStatus.CREATED, Set.of(DeliveryStatus.PLANNED),
             DeliveryStatus.PLANNED, Set.of(DeliveryStatus.IN_TRANSIT),
-            DeliveryStatus.IN_TRANSIT, Set.of(DeliveryStatus.DELIVERED),
+            DeliveryStatus.IN_TRANSIT, Set.of(),
             DeliveryStatus.DELIVERED, Set.of(),
             DeliveryStatus.FAILED, Set.of(),
             DeliveryStatus.CANCELLED, Set.of()
@@ -29,18 +30,21 @@ public class Delivery {
     private FailureReason failureReason;
     /** Id da nova tentativa, presente depois que uma entrega com insucesso é reagendada. */
     private UUID rescheduledAs;
+    /** Presente apenas em uma entrega recebida; falta nas encerradas antes de o comprovante existir. */
+    private ProofOfDelivery proof;
     private final Instant createdAt;
     private Instant updatedAt;
     /** Definida pela persistência; fica nula até a entrega ser salva pela primeira vez. */
     private final Long version;
 
     private Delivery(UUID id, DeliveryDetails details, DeliveryStatus status, FailureReason failureReason,
-                     UUID rescheduledAs, Instant createdAt, Instant updatedAt, Long version) {
+                     UUID rescheduledAs, ProofOfDelivery proof, Instant createdAt, Instant updatedAt, Long version) {
         this.id = Objects.requireNonNull(id);
         this.details = Objects.requireNonNull(details);
         this.status = Objects.requireNonNull(status);
         this.failureReason = failureReason;
         this.rescheduledAs = rescheduledAs;
+        this.proof = proof;
         this.createdAt = Objects.requireNonNull(createdAt);
         this.updatedAt = Objects.requireNonNull(updatedAt);
         this.version = version;
@@ -48,13 +52,13 @@ public class Delivery {
 
     public static Delivery create(DeliveryDetails details, Clock clock) {
         Instant now = clock.instant();
-        return new Delivery(UUID.randomUUID(), details, DeliveryStatus.CREATED, null, null, now, now, null);
+        return new Delivery(UUID.randomUUID(), details, DeliveryStatus.CREATED, null, null, null, now, now, null);
     }
 
     public static Delivery reconstitute(UUID id, DeliveryDetails details, DeliveryStatus status,
-                                        FailureReason failureReason, UUID rescheduledAs, Instant createdAt,
-                                        Instant updatedAt, Long version) {
-        return new Delivery(id, details, status, failureReason, rescheduledAs, createdAt, updatedAt, version);
+                                        FailureReason failureReason, UUID rescheduledAs, ProofOfDelivery proof,
+                                        Instant createdAt, Instant updatedAt, Long version) {
+        return new Delivery(id, details, status, failureReason, rescheduledAs, proof, createdAt, updatedAt, version);
     }
 
     /**
@@ -75,6 +79,15 @@ public class Delivery {
             throw new InvalidDeliveryStatusTransitionException(status, targetStatus);
         }
         moveTo(targetStatus, clock);
+    }
+
+    public void deliver(ProofOfDelivery proof, Clock clock) {
+        Objects.requireNonNull(proof);
+        if (status != DeliveryStatus.IN_TRANSIT) {
+            throw new InvalidDeliveryStatusTransitionException(status, DeliveryStatus.DELIVERED);
+        }
+        this.proof = proof;
+        moveTo(DeliveryStatus.DELIVERED, clock);
     }
 
     public void fail(FailureReason reason, Clock clock) {
@@ -125,6 +138,7 @@ public class Delivery {
     public DeliveryStatus getStatus() { return status; }
     public FailureReason getFailureReason() { return failureReason; }
     public UUID getRescheduledAs() { return rescheduledAs; }
+    public ProofOfDelivery getProof() { return proof; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }

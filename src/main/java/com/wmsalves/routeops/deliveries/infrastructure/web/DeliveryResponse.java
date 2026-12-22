@@ -5,6 +5,7 @@ import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
+import com.wmsalves.routeops.deliveries.domain.model.ProofOfDelivery;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -24,6 +25,7 @@ public record DeliveryResponse(
         DeliveryStatus status,
         FailureReason failureReason,
         UUID rescheduledAs,
+        ProofOfDelivery proof,
         Instant createdAt,
         Instant updatedAt,
         Long version
@@ -34,7 +36,7 @@ public record DeliveryResponse(
         return new DeliveryResponse(delivery.getId(), details.description(), details.address(),
                 details.latitude(), details.longitude(), details.priority(), details.weightKg(),
                 details.windowStart(), details.windowEnd(), delivery.getStatus(), delivery.getFailureReason(),
-                delivery.getRescheduledAs(), delivery.getCreatedAt(), delivery.getUpdatedAt(),
+                delivery.getRescheduledAs(), delivery.getProof(), delivery.getCreatedAt(), delivery.getUpdatedAt(),
                 delivery.getVersion());
     }
 }

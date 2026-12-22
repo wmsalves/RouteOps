@@ -2,9 +2,10 @@ import { lazy, Suspense, useState } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, FailureReason, RoutePlan } from '../api/types';
 import { Card, ProgressTrack, RowText } from '../components/Card';
-import { ErrorMessage, StatusBadge, useAction } from '../components/common';
+import { ErrorMessage, Field, StatusBadge, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
+import { SignaturePad } from '../components/Signature';
 import { deliveryStatusLabels, failureReasonLabels, formatDate, formatKg, formatKm, formatLongDate, formatTime, routePlanStatusLabels } from '../labels';
 import { currentPlan, isFinished } from '../rules';
 import { useAsync } from '../useAsync';
@@ -104,7 +105,7 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
       )}
       {started && next && (
         <NextStop key={next.delivery.id} {...next} busy={action.busy}
-                  onDelivered={() => void closeStop(() => api.changeDeliveryStatus(next.delivery.id, 'DELIVERED'))}
+                  onDelivered={(receivedBy, signature) => void closeStop(() => api.deliverDelivery(next.delivery.id, receivedBy, signature))}
                   onFailed={(reason) => void closeStop(() => api.failDelivery(next.delivery.id, reason))} />
       )}
       {started && deliveries.data && !next && (
@@ -141,7 +142,8 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
           {closed.map(({ delivery }) => (
             <div key={delivery.id} className="row">
               <RowText icon={delivery.status === 'DELIVERED' ? 'done' : 'failed'} title={delivery.description}>
-                {delivery.failureReason ? failureReasonLabels[delivery.failureReason] : delivery.deliveryAddress}
+                {delivery.failureReason ? failureReasonLabels[delivery.failureReason]
+                  : delivery.proof ? `Recebida por ${delivery.proof.receivedBy}` : delivery.deliveryAddress}
               </RowText>
               <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
             </div>
@@ -171,13 +173,15 @@ interface NextStopProps {
   position: number;
   arrival: string | null;
   busy: boolean;
-  onDelivered: () => void;
+  onDelivered: (receivedBy: string, signature: string | null) => void;
   onFailed: (reason: FailureReason) => void;
 }
 
 function NextStop({ delivery, position, arrival, busy, onDelivered, onFailed }: NextStopProps) {
   // Encerrar uma parada não tem volta, por isso um toque só não basta.
   const [closing, setClosing] = useState<'delivered' | 'failed' | null>(null);
+  const [receivedBy, setReceivedBy] = useState('');
+  const [signature, setSignature] = useState('');
 
   return (
     <Card icon="plan" title="Próxima parada" className="next-stop" aside={delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}>
@@ -203,11 +207,18 @@ function NextStop({ delivery, position, arrival, busy, onDelivered, onFailed }: 
         </div>
       )}
       {closing === 'delivered' && (
-        <div className="next-stop-actions" role="group" aria-label="Confirmar entrega">
-          <p className="wide">A entrega foi recebida?</p>
-          <button type="button" className="primary" autoFocus disabled={busy} onClick={onDelivered}>Sim, confirmar</button>
+        <form className="next-stop-actions" aria-label="Comprovante de entrega"
+              onSubmit={(event) => { event.preventDefault(); onDelivered(receivedBy, signature || null); }}>
+          <div className="wide block proof-form">
+            <Field label="Quem recebeu">
+              <input required pattern=".*\S.*" title="Escreva o nome de quem recebeu" maxLength={120} autoFocus autoComplete="off"
+                     autoCapitalize="words" value={receivedBy} onChange={(event) => setReceivedBy(event.target.value)} />
+            </Field>
+            <SignaturePad path={signature} onChange={setSignature} />
+          </div>
+          <button type="submit" className="primary" disabled={busy}>Confirmar</button>
           <button type="button" disabled={busy} onClick={() => setClosing(null)}>Voltar</button>
-        </div>
+        </form>
       )}
       {closing === 'failed' && (
         <div className="next-stop-actions" role="group" aria-label="Motivo do insucesso">

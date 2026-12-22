@@ -6,7 +6,7 @@ RouteOps is a portfolio project for delivery operations: operators plan routes t
 
 - **Planning:** build a route from the waiting deliveries, see arrival times and load, and ask for a better stop order that respects priorities and delivery windows.
 - **Rules:** a vehicle cannot be overloaded, a delivery cannot be planned after its window ends, and a driver or vehicle cannot have two open routes on the same date, even with simultaneous requests.
-- **Tracking:** drivers mark stops as delivered or failed, with a reason; failed deliveries can be rescheduled without losing history.
+- **Tracking:** drivers mark stops as delivered, with the name and signature of who received them, or failed, with a reason; failed deliveries can be rescheduled without losing history.
 - **Daily overview:** every route of the day on a time axis, with delays and failures highlighted.
 - **Access:** JWT authentication with three roles.
 
@@ -115,7 +115,7 @@ SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 ```
 
 - `JWT_SECRET` and the database settings come from the environment, as in any deployment.
-- The data is rebuilt when the application starts or, within two minutes, when the day changes. Checking the date instead of using a fixed time works even if the hosting service suspends the application at night. Users are kept, so open sessions remain valid.
+- The data is rebuilt once a day: within two minutes of the day changing or, if the application was suspended then, when it starts again. Checking the date instead of using a fixed time works even if the hosting service suspends the application at night. Users are kept, so open sessions remain valid.
 - During the day, the seeded routes follow the clock. What visitors change stays as they left it, and the demo driver always has a route with stops to finish.
 - The sign-in screen offers two buttons, operator and driver, instead of asking for a password. There is no administrator, and the user passwords are random and never shown.
 - Every visitor shares the same data, so what one types is visible to the others until the next rebuild.
@@ -164,8 +164,8 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 - **Painel:** the day at a glance, refreshed every 30 seconds: every route on the map, progress, what needs attention, the next arrivals, and one card per route. A card opens the real path on the map and the state of each stop.
 - **Planejar:** three steps next to the map. Choose the deliveries, review the suggested order and its arrivals, then pick a free driver and a vehicle that can carry the load.
 - **Rotas:** routes grouped by what is left to do, next to the map, progress, and stops of the chosen one. Start, finish, or cancel a route, and record a stop on behalf of the driver.
-- **Minha rota:** the only screen of a driver, designed for a phone. It shows one stop at a time, with buttons to open the GPS and to report it as delivered or not, and any later stop can be taken first.
-- **Entregas:** deliveries filtered by situation, next to the details and destination of the chosen one. Register, edit, cancel, or reschedule a delivery; its destination is found by address or marked with a click on the map.
+- **Minha rota:** the only screen of a driver, designed for a phone. It shows one stop at a time, with buttons to open the GPS and to report it as delivered, with who received it and a signature, or not, and any later stop can be taken first.
+- **Entregas:** deliveries filtered by situation, next to the details, destination, and proof of delivery of the chosen one. Register, edit, cancel, or reschedule a delivery; its destination is found by address or marked with a click on the map.
 - **Motoristas, Veículos:** who and what is available, with today's route of each one.
 - **Usuários:** accounts next to the details of the chosen one, for administrators. Create a user, reset a password, or block and restore access.
 
@@ -247,7 +247,8 @@ All dates are represented in UTC using ISO 8601.
 | `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` delivery              | `ADMIN`, `OPERATOR`           |
-| `PATCH` | `/api/v1/deliveries/{id}/status`    | Move to `IN_TRANSIT` or `DELIVERED`                      | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `PATCH` | `/api/v1/deliveries/{id}/status`    | Move to `IN_TRANSIT`                                     | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `POST`  | `/api/v1/deliveries/{id}/deliver`   | Complete a delivery with its proof                       | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `POST`  | `/api/v1/deliveries/{id}/fail`      | Record a failed attempt with its reason                  | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `POST`  | `/api/v1/deliveries/{id}/reschedule` | Create a new attempt for a failed delivery              | `ADMIN`, `OPERATOR`           |
 | `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           | `ADMIN`, `OPERATOR`           |
@@ -327,11 +328,12 @@ Example creation request:
 
 The window is optional and defaults to 08:00–18:00, in the local time of the operation.
 
-Example status request:
+Example request to complete a delivery:
 
 ```json
 {
-  "status": "DELIVERED"
+  "receivedBy": "Helena Souza",
+  "signature": "M40 82L52 40L60 30M90 60L120 72"
 }
 ```
 
@@ -343,6 +345,8 @@ CREATED → PLANNED → IN_TRANSIT → DELIVERED
 ```
 
 `CREATED`, `PLANNED`, and `IN_TRANSIT` can also become `CANCELLED`. `DELIVERED`, `FAILED`, and `CANCELLED` are terminal. Only a route plan moves a delivery to `PLANNED`; asking for it directly answers `409 Conflict`.
+
+`DELIVERED` needs a proof: the name of who received it and, optionally, a signature. Its strokes are kept as an SVG path of straight lines in a 300 by 120 box, which takes a few kilobytes and needs no file storage; the API refuses anything else. Deliveries completed before the proof existed have none.
 
 A failure needs a reason: `RECIPIENT_ABSENT`, `REFUSED`, `ADDRESS_NOT_FOUND`, or `OTHER`. Rescheduling creates a new delivery with the same details and links it through `rescheduledAs`, so the original route keeps its real outcome.
 
@@ -403,7 +407,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Publish a demonstration environment and add proof of delivery, live tracking, and a public tracking link.
+1. Publish a demonstration environment and add live tracking and a public tracking link.
 2. Add refresh tokens and token revocation.
 3. Add observability, idempotency, and richer operational metrics.
 4. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.

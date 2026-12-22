@@ -35,8 +35,8 @@ export const api = {
     request<Delivery>('/api/v1/deliveries', { method: 'POST', body: details }),
   updateDelivery: (id: string, details: DeliveryDetails, version: number) =>
     request<Delivery>(`/api/v1/deliveries/${id}`, { method: 'PUT', body: { ...details, version } }),
-  changeDeliveryStatus: (id: string, status: DeliveryStatus) =>
-    request<Delivery>(`/api/v1/deliveries/${id}/status`, { method: 'PATCH', body: { status } }),
+  deliverDelivery: (id: string, receivedBy: string, signature: string | null = null) =>
+    request<Delivery>(`/api/v1/deliveries/${id}/deliver`, { method: 'POST', body: { receivedBy, signature } }),
   cancelDelivery: (id: string) => request<Delivery>(`/api/v1/deliveries/${id}/cancel`, { method: 'POST' }),
   failDelivery: (id: string, reason: FailureReason) =>
     request<Delivery>(`/api/v1/deliveries/${id}/fail`, { method: 'POST', body: { reason } }),
