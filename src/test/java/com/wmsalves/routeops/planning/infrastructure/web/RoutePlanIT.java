@@ -403,6 +403,22 @@ class RoutePlanIT {
     }
 
     @Test
+    void shouldCompleteAPlanWithAFailedDelivery() throws Exception {
+        String delivery = createDelivery();
+        String planId = planIdOf(createPlan(driverId, delivery));
+        perform(post("/api/v1/route-plans/{id}/start", planId), driverToken).andExpect(status().isOk());
+
+        perform(post("/api/v1/deliveries/{id}/fail", delivery)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"REFUSED\"}"), otherDriverToken)
+                .andExpect(status().isNotFound());
+        perform(post("/api/v1/deliveries/{id}/fail", delivery)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"REFUSED\"}"), driverToken)
+                .andExpect(status().isOk());
+        perform(post("/api/v1/deliveries/{id}/reschedule", delivery), driverToken).andExpect(status().isForbidden());
+        perform(post("/api/v1/route-plans/{id}/complete", planId), driverToken).andExpect(status().isOk());
+    }
+
+    @Test
     void shouldListThePlanDeliveriesInStopOrder() throws Exception {
         String first = createDelivery();
         String second = createDelivery();

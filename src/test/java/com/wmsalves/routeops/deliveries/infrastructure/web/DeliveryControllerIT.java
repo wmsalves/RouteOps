@@ -242,6 +242,30 @@ class DeliveryControllerIT {
     }
 
     @Test
+    void shouldFailAndRescheduleADelivery() throws Exception {
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+        plan(id);
+        advance(id, "IN_TRANSIT");
+
+        mockMvc.perform(post("/api/v1/deliveries/{id}/fail", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"RECIPIENT_ABSENT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.failureReason").value("RECIPIENT_ABSENT"));
+
+        String retry = mockMvc.perform(post("/api/v1/deliveries/{id}/reschedule", id))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("CREATED"))
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(get("/api/v1/deliveries/{id}", id))
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.rescheduledAs").value(JsonTestHelper.stringValue(retry, "id")));
+        mockMvc.perform(post("/api/v1/deliveries/{id}/reschedule", id)).andExpect(status().isConflict());
+    }
+
+    @Test
     void shouldKeepTheDeliveryWindowAsInformedAndRejectAnInvertedOne() throws Exception {
         mockMvc.perform(get("/api/v1/deliveries/{id}", JsonTestHelper.stringValue(createDelivery(), "id")))
                 .andExpect(jsonPath("$.windowStart").value("08:00:00"))

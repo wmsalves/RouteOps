@@ -21,6 +21,8 @@ final class DeliveryPersistenceMapper {
         entity.windowStart = details.windowStart();
         entity.windowEnd = details.windowEnd();
         entity.status = delivery.getStatus();
+        entity.failureReason = delivery.getFailureReason();
+        entity.rescheduledAs = delivery.getRescheduledAs();
         entity.createdAt = delivery.getCreatedAt();
         entity.updatedAt = delivery.getUpdatedAt();
         entity.version = delivery.getVersion();
@@ -31,7 +33,7 @@ final class DeliveryPersistenceMapper {
         DeliveryDetails details = new DeliveryDetails(entity.description, entity.deliveryAddress,
                 entity.deliveryLatitude, entity.deliveryLongitude, entity.priority, entity.weightKg,
                 entity.windowStart, entity.windowEnd);
-        return Delivery.reconstitute(entity.id, details, entity.status, entity.createdAt, entity.updatedAt,
-                entity.version);
+        return Delivery.reconstitute(entity.id, details, entity.status, entity.failureReason,
+                entity.rescheduledAs, entity.createdAt, entity.updatedAt, entity.version);
     }
 }

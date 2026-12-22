@@ -117,7 +117,7 @@ public class RoutePlanController {
     }
 
     @PostMapping("/{id}/complete")
-    @Operation(summary = "Complete a route plan whose deliveries are all delivered or cancelled")
+    @Operation(summary = "Complete a route plan whose deliveries are all delivered, failed or cancelled")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Route plan completed"),
             @ApiResponse(responseCode = "404", description = "Route plan not found"),

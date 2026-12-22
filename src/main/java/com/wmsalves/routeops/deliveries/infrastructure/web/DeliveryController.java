@@ -5,6 +5,7 @@ import com.wmsalves.routeops.deliveries.application.DeliveryFilter;
 import com.wmsalves.routeops.deliveries.application.DeliveryService;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
 import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
 import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,6 +16,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -101,6 +105,30 @@ public class DeliveryController {
         return DeliveryResponse.from(service.changeStatus(id, request.status(), access(authentication)));
     }
 
+    @PostMapping("/{id}/fail")
+    @Operation(summary = "Record a delivery attempt that did not succeed")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Failure recorded"),
+            @ApiResponse(responseCode = "404", description = "Delivery not found"),
+            @ApiResponse(responseCode = "409", description = "Delivery is not in transit")
+    })
+    DeliveryResponse fail(@PathVariable UUID id, @Valid @RequestBody FailDeliveryRequest request,
+                          @Parameter(hidden = true) Authentication authentication) {
+        return DeliveryResponse.from(service.fail(id, request.reason(), access(authentication)));
+    }
+
+    @PostMapping("/{id}/reschedule")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create a new attempt for a failed delivery, keeping the failed one as history")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "New delivery created"),
+            @ApiResponse(responseCode = "404", description = "Delivery not found"),
+            @ApiResponse(responseCode = "409", description = "Delivery did not fail or was already rescheduled")
+    })
+    DeliveryResponse reschedule(@PathVariable UUID id) {
+        return DeliveryResponse.from(service.reschedule(id));
+    }
+
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Cancel a delivery")
     @ApiResponses({
@@ -116,5 +144,8 @@ public class DeliveryController {
         return AuthenticatedDriver.userIdOf(authentication)
                 .map(DeliveryAccess::restrictedTo)
                 .orElseGet(DeliveryAccess::unrestricted);
+    }
+
+    public record FailDeliveryRequest(@NotNull FailureReason reason) {
     }
 }

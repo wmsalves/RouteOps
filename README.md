@@ -169,6 +169,8 @@ All dates are represented in UTC using ISO 8601.
 | `GET`   | `/api/v1/deliveries/{id}`           | Retrieve a delivery                                      | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `PUT`   | `/api/v1/deliveries/{id}`           | Replace the details of a `CREATED` delivery              | `ADMIN`, `OPERATOR`           |
 | `PATCH` | `/api/v1/deliveries/{id}/status`    | Move to `IN_TRANSIT` or `DELIVERED`                      | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `POST`  | `/api/v1/deliveries/{id}/fail`      | Record a failed attempt with its reason                  | `ADMIN`, `OPERATOR`, `DRIVER` |
+| `POST`  | `/api/v1/deliveries/{id}/reschedule` | Create a new attempt for a failed delivery              | `ADMIN`, `OPERATOR`           |
 | `POST`  | `/api/v1/deliveries/{id}/cancel`    | Cancel a non-terminal delivery                           | `ADMIN`, `OPERATOR`           |
 
 A `DRIVER` only reaches deliveries and route plans assigned to them; any other ID answers `404`, so drivers cannot discover what else exists.
@@ -199,7 +201,7 @@ PLANNED → IN_PROGRESS → COMPLETED
 ```
 
 - `POST /api/v1/route-plans/{id}/start` moves the plan's planned deliveries to `IN_TRANSIT`. Allowed for `ADMIN`, `OPERATOR`, and the plan's own driver.
-- `POST /api/v1/route-plans/{id}/complete` requires every delivery to be `DELIVERED` or `CANCELLED`. Allowed for the same roles.
+- `POST /api/v1/route-plans/{id}/complete` requires every delivery to be `DELIVERED`, `FAILED`, or `CANCELLED`. Allowed for the same roles.
 - `POST /api/v1/route-plans/{id}/cancel` is allowed for `ADMIN` and `OPERATOR` before the plan starts and while no delivery is in transit. It returns `PLANNED` deliveries to `CREATED`, so they can join another plan, and keeps the stops as history. The previous driver loses access to them.
 
 Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `409 Conflict`.
@@ -257,9 +259,12 @@ The allowed progression is:
 
 ```text
 CREATED → PLANNED → IN_TRANSIT → DELIVERED
+                               ↘ FAILED
 ```
 
-`CREATED`, `PLANNED`, and `IN_TRANSIT` can also become `CANCELLED`. `DELIVERED` and `CANCELLED` are terminal. Only a route plan moves a delivery to `PLANNED`; asking for it directly answers `409 Conflict`.
+`CREATED`, `PLANNED`, and `IN_TRANSIT` can also become `CANCELLED`. `DELIVERED`, `FAILED`, and `CANCELLED` are terminal. Only a route plan moves a delivery to `PLANNED`; asking for it directly answers `409 Conflict`.
+
+A failure needs a reason: `RECIPIENT_ABSENT`, `REFUSED`, `ADDRESS_NOT_FOUND`, or `OTHER`. Rescheduling creates a new delivery with the same details and links it through `rescheduledAs`, so the original route keeps its real outcome.
 
 ### Concurrency
 
@@ -279,6 +284,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 - Results are ordered by `createdAt` descending. Page numbers below zero become zero; page sizes are clamped to `1..100`.
 - Cancellation has an explicit action endpoint because it is a domain command, not resource deletion.
 - Delivery details are editable only until the delivery joins a plan, because weight, address, and window were used to validate the load and calculate the schedule.
+- A failed delivery is terminal and a retry is a new delivery, instead of reopening the first one, so past routes and their numbers never change.
 - Creating a plan locks the driver and vehicle rows, always in that order, so two simultaneous requests cannot book the same schedule. A partial unique index would also work in PostgreSQL, but the H2 database of the dev profile does not support it.
 - Optimistic locking uses a JPA `@Version` column instead of database locks, since conflicts are rare and requests should not wait on each other.
 - JWTs are self-issued and signed with HS256 because one application both issues and validates them; an external identity provider or asymmetric keys can replace this when other services need to validate tokens.

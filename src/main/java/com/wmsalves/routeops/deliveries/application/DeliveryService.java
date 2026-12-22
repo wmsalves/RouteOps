@@ -5,6 +5,7 @@ import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotFoundExcepti
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflictException;
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -82,6 +83,23 @@ public class DeliveryService {
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(DeliveryStatus.PLANNED, clock);
         return repository.save(delivery);
+    }
+
+    @Transactional
+    public Delivery fail(UUID id, FailureReason reason, DeliveryAccess access) {
+        ensureReachable(id, access);
+        Delivery delivery = findOrThrow(id);
+        delivery.fail(reason, clock);
+        return repository.save(delivery);
+    }
+
+    /** Devolve a nova tentativa, que entra na fila como qualquer entrega criada. */
+    @Transactional
+    public Delivery reschedule(UUID id) {
+        Delivery failed = findOrThrow(id);
+        Delivery retry = repository.save(failed.reschedule(clock));
+        repository.save(failed);
+        return retry;
     }
 
     /** Devolve as entregas na ordem dos ids recebidos. */

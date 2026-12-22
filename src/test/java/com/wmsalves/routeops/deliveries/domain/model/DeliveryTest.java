@@ -1,5 +1,6 @@
 package com.wmsalves.routeops.deliveries.domain.model;
 
+import com.wmsalves.routeops.deliveries.domain.exception.DeliveryActionNotAllowedException;
 import com.wmsalves.routeops.deliveries.domain.exception.DeliveryNotEditableException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryDetailsException;
 import com.wmsalves.routeops.deliveries.domain.exception.InvalidDeliveryStatusTransitionException;
@@ -91,6 +92,39 @@ class DeliveryTest {
                 .isInstanceOf(DeliveryNotEditableException.class)
                 .hasMessage("Delivery details cannot be changed while its status is PLANNED");
         assertThat(delivery.getDetails().description()).isEqualTo("Medical supplies");
+    }
+
+    @Test
+    void shouldRecordAFailureOnlyInTransit() {
+        Delivery delivery = newDelivery();
+        delivery.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
+        assertThatThrownBy(() -> delivery.fail(FailureReason.REFUSED, LATER_CLOCK))
+                .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
+        delivery.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
+
+        delivery.fail(FailureReason.RECIPIENT_ABSENT, LATER_CLOCK);
+
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(delivery.getFailureReason()).isEqualTo(FailureReason.RECIPIENT_ABSENT);
+        assertThatThrownBy(() -> delivery.cancel(LATER_CLOCK))
+                .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
+    }
+
+    @Test
+    void shouldRescheduleAFailedDeliveryOnceKeepingItAsHistory() {
+        Delivery failed = newDelivery();
+        assertThatThrownBy(() -> failed.reschedule(LATER_CLOCK)).isInstanceOf(DeliveryActionNotAllowedException.class);
+        failed.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
+        failed.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
+        failed.fail(FailureReason.RECIPIENT_ABSENT, LATER_CLOCK);
+
+        Delivery retry = failed.reschedule(LATER_CLOCK);
+
+        assertThat(retry.getStatus()).isEqualTo(DeliveryStatus.CREATED);
+        assertThat(retry.getDetails()).isEqualTo(failed.getDetails());
+        assertThat(failed.getStatus()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(failed.getRescheduledAs()).isEqualTo(retry.getId());
+        assertThatThrownBy(() -> failed.reschedule(LATER_CLOCK)).isInstanceOf(DeliveryActionNotAllowedException.class);
     }
 
     @Test

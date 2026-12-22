@@ -2,6 +2,7 @@ package com.wmsalves.routeops.deliveries.infrastructure.persistence;
 
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -50,6 +51,13 @@ class DeliveryEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     DeliveryStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_reason", length = 30)
+    FailureReason failureReason;
+
+    @Column(name = "rescheduled_as")
+    UUID rescheduledAs;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     Instant createdAt;

@@ -145,7 +145,7 @@ public class RoutePlanService {
                 .map(this::statusOf)
                 .allMatch(DeliveryStatus::isFinished);
         if (!allFinished) {
-            throw new RoutePlanConflictException("Every delivery must be delivered or cancelled to complete the plan");
+            throw new RoutePlanConflictException("Every delivery must be delivered, failed or cancelled to complete the plan");
         }
         plan.complete(clock);
         return repository.save(plan);

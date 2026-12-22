@@ -8,6 +8,7 @@ import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
+import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -136,6 +137,18 @@ class DeliveryServiceTest {
     }
 
     @Test
+    void shouldSaveBothTheFailedDeliveryAndItsNewAttempt() {
+        repository.store(deliveryAt(DeliveryStatus.IN_TRANSIT, 2L));
+        service.fail(ID, FailureReason.REFUSED, DeliveryAccess.unrestricted());
+
+        Delivery retry = service.reschedule(ID);
+
+        assertThat(retry.getStatus()).isEqualTo(DeliveryStatus.CREATED);
+        assertThat(service.get(ID, DeliveryAccess.unrestricted()).getRescheduledAs()).isEqualTo(retry.getId());
+        assertThat(repository.saveCount).isEqualTo(3);
+    }
+
+    @Test
     void shouldReturnDeliveriesInTheRequestedOrder() {
         Delivery other = Delivery.create(details("Other", DeliveryPriority.LOW), CLOCK);
         repository.store(deliveryAt(DeliveryStatus.CREATED, 0L));
@@ -149,8 +162,8 @@ class DeliveryServiceTest {
 
     private static Delivery deliveryAt(DeliveryStatus status, long version) {
         Instant now = CLOCK.instant();
-        return Delivery.reconstitute(ID, details("Medical supplies", DeliveryPriority.HIGH), status, now, now,
-                version);
+        return Delivery.reconstitute(ID, details("Medical supplies", DeliveryPriority.HIGH), status, null, null, now,
+                now, version);
     }
 
     private static UpdateDeliveryCommand updateCommand(long expectedVersion) {
