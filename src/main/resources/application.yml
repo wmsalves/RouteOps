@@ -37,6 +37,15 @@ routeops:
     # Aproxima a distância pelas ruas a partir da linha reta.
     road-factor: ${PLANNING_ROAD_FACTOR:1.3}
     service-time: ${PLANNING_SERVICE_TIME:PT10M}
+  outbound:
+    # Os serviços públicos do OpenStreetMap exigem uma identificação e no máximo uma chamada por segundo; a folga cobre a variação da rede.
+    user-agent: ${OUTBOUND_USER_AGENT:RouteOps/0.1 (+https://github.com/wmsalves/routeops)}
+    timeout: ${OUTBOUND_TIMEOUT:PT4S}
+    minimum-interval: ${OUTBOUND_MINIMUM_INTERVAL:PT1.2S}
+  geocoding:
+    # Vazio desliga a busca. Ela envia o endereço digitado ao servidor configurado.
+    url: ${GEOCODING_URL:}
+    country-codes: ${GEOCODING_COUNTRY_CODES:br}
   security:
     jwt:
       secret: ${JWT_SECRET:}

@@ -279,6 +279,15 @@ class DeliveryControllerIT {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void shouldValidateAnAddressSearchAndReportWhenItIsNotConfigured() throws Exception {
+        mockMvc.perform(get("/api/v1/addresses").param("query", "ab"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/addresses").param("query", "Avenida Amazonas"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.title").value("Address search unavailable"));
+    }
+
     /** Pela API, só um plano de rota planeja uma entrega. */
     private void plan(String id) {
         deliveryService.plan(UUID.fromString(id));

@@ -7,6 +7,9 @@ spring:
     password: ""
 
 routeops:
+  # Servidor público: serve para experimentar, não para uso intenso nem para endereços reais de clientes.
+  geocoding:
+    url: https://nominatim.openstreetmap.org
   security:
     jwt:
       secret: local-development-only-secret-do-not-deploy

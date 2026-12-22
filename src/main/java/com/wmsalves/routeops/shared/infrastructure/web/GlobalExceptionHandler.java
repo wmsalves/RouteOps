@@ -11,6 +11,7 @@ import com.wmsalves.routeops.fleet.domain.exception.DriverNotFoundException;
 import com.wmsalves.routeops.fleet.domain.exception.InvalidDriverUserException;
 import com.wmsalves.routeops.fleet.domain.exception.VehicleAlreadyRegisteredException;
 import com.wmsalves.routeops.fleet.domain.exception.VehicleNotFoundException;
+import com.wmsalves.routeops.geocoding.domain.AddressSearchUnavailableException;
 import com.wmsalves.routeops.identity.domain.exception.CannotDeactivateSelfException;
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
@@ -107,6 +108,12 @@ public class GlobalExceptionHandler {
             InvalidDeliveryDetailsException.class})
     ResponseEntity<ProblemDetail> handleInvalidReference(RuntimeException exception, HttpServletRequest request) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(AddressSearchUnavailableException.class)
+    ResponseEntity<ProblemDetail> handleAddressSearchUnavailable(AddressSearchUnavailableException exception,
+                                                                  HttpServletRequest request) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Address search unavailable", exception.getMessage(), request);
     }
 
     @ExceptionHandler(TooManyLoginAttemptsException.class)
