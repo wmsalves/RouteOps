@@ -6,6 +6,7 @@ import com.wmsalves.routeops.deliveries.domain.exception.DeliveryVersionConflict
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
+import com.wmsalves.routeops.deliveries.domain.model.ProofOfDelivery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -64,13 +65,16 @@ public class DeliveryService {
 
     /**
      * Avanço pedido por uma pessoa. PLANNED fica de fora porque só a criação de um plano pode planejar uma entrega:
-     * sem um plano, ela ficaria fora da fila e não entraria em nenhum outro.
+     * sem um plano, ela ficaria fora da fila e não entraria em nenhum outro. DELIVERED também, porque exige comprovante.
      */
     @Transactional
     public Delivery changeStatus(UUID id, DeliveryStatus targetStatus, DeliveryAccess access) {
         ensureReachable(id, access);
         if (targetStatus == DeliveryStatus.PLANNED) {
             throw new DeliveryActionNotAllowedException("A delivery is planned only by creating a route plan");
+        }
+        if (targetStatus == DeliveryStatus.DELIVERED) {
+            throw new DeliveryActionNotAllowedException("A delivery is completed only with a proof of delivery");
         }
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(targetStatus, clock);
@@ -82,6 +86,20 @@ public class DeliveryService {
     public Delivery plan(UUID id) {
         Delivery delivery = findOrThrow(id);
         delivery.changeStatus(DeliveryStatus.PLANNED, clock);
+        return repository.save(delivery);
+    }
+
+    @Transactional
+    public Delivery deliver(UUID id, String receivedBy, String signature, DeliveryAccess access) {
+        return deliver(id, new ProofOfDelivery(receivedBy, signature, clock.instant()), access);
+    }
+
+    /** Para quem já sabe a hora do recebimento. */
+    @Transactional
+    public Delivery deliver(UUID id, ProofOfDelivery proof, DeliveryAccess access) {
+        ensureReachable(id, access);
+        Delivery delivery = findOrThrow(id);
+        delivery.deliver(proof, clock);
         return repository.save(delivery);
     }
 

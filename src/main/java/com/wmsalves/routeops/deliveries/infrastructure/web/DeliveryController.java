@@ -6,6 +6,7 @@ import com.wmsalves.routeops.deliveries.application.DeliveryService;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryPriority;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryStatus;
 import com.wmsalves.routeops.deliveries.domain.model.FailureReason;
+import com.wmsalves.routeops.deliveries.domain.model.ProofOfDelivery;
 import com.wmsalves.routeops.identity.infrastructure.security.AuthenticatedDriver;
 import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,8 +17,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import org.springframework.http.HttpStatus;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -93,16 +95,31 @@ public class DeliveryController {
     }
 
     @PatchMapping("/{id}/status")
-    @Operation(summary = "Advance a delivery to its next valid status")
+    @Operation(summary = "Put a planned delivery in transit")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Status changed"),
             @ApiResponse(responseCode = "404", description = "Delivery not found"),
-            @ApiResponse(responseCode = "409", description = "Invalid status transition")
+            @ApiResponse(responseCode = "409", description = "Invalid status transition, or completing without a proof of delivery")
     })
     DeliveryResponse changeStatus(@PathVariable UUID id,
                                   @Valid @RequestBody UpdateDeliveryStatusRequest request,
                                   @Parameter(hidden = true) Authentication authentication) {
         return DeliveryResponse.from(service.changeStatus(id, request.status(), access(authentication)));
+    }
+
+    @PostMapping("/{id}/deliver")
+    @Operation(summary = "Complete a delivery with its proof: who received it and, optionally, a signature",
+            description = "The signature is an SVG path made only of M and L steps with integer coordinates, in a 300 by 120 box.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Delivery completed"),
+            @ApiResponse(responseCode = "400", description = "Missing name or invalid signature"),
+            @ApiResponse(responseCode = "404", description = "Delivery not found"),
+            @ApiResponse(responseCode = "409", description = "Delivery is not in transit")
+    })
+    DeliveryResponse deliver(@PathVariable UUID id, @Valid @RequestBody DeliverRequest request,
+                             @Parameter(hidden = true) Authentication authentication) {
+        return DeliveryResponse.from(
+                service.deliver(id, request.receivedBy(), request.signature(), access(authentication)));
     }
 
     @PostMapping("/{id}/fail")
@@ -144,6 +161,11 @@ public class DeliveryController {
         return AuthenticatedDriver.userIdOf(authentication)
                 .map(DeliveryAccess::restrictedTo)
                 .orElseGet(DeliveryAccess::unrestricted);
+    }
+
+    public record DeliverRequest(
+            @NotBlank @Size(max = ProofOfDelivery.MAX_NAME_LENGTH) String receivedBy,
+            @Size(max = ProofOfDelivery.MAX_SIGNATURE_LENGTH) String signature) {
     }
 
     public record FailDeliveryRequest(@NotNull FailureReason reason) {

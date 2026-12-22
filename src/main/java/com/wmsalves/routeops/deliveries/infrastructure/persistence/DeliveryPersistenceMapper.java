@@ -2,6 +2,7 @@ package com.wmsalves.routeops.deliveries.infrastructure.persistence;
 
 import com.wmsalves.routeops.deliveries.domain.model.Delivery;
 import com.wmsalves.routeops.deliveries.domain.model.DeliveryDetails;
+import com.wmsalves.routeops.deliveries.domain.model.ProofOfDelivery;
 
 final class DeliveryPersistenceMapper {
 
@@ -23,6 +24,12 @@ final class DeliveryPersistenceMapper {
         entity.status = delivery.getStatus();
         entity.failureReason = delivery.getFailureReason();
         entity.rescheduledAs = delivery.getRescheduledAs();
+        ProofOfDelivery proof = delivery.getProof();
+        if (proof != null) {
+            entity.receivedBy = proof.receivedBy();
+            entity.signature = proof.signature();
+            entity.deliveredAt = proof.deliveredAt();
+        }
         entity.createdAt = delivery.getCreatedAt();
         entity.updatedAt = delivery.getUpdatedAt();
         entity.version = delivery.getVersion();
@@ -33,7 +40,9 @@ final class DeliveryPersistenceMapper {
         DeliveryDetails details = new DeliveryDetails(entity.description, entity.deliveryAddress,
                 entity.deliveryLatitude, entity.deliveryLongitude, entity.priority, entity.weightKg,
                 entity.windowStart, entity.windowEnd);
+        ProofOfDelivery proof = entity.receivedBy == null ? null
+                : new ProofOfDelivery(entity.receivedBy, entity.signature, entity.deliveredAt);
         return Delivery.reconstitute(entity.id, details, entity.status, entity.failureReason,
-                entity.rescheduledAs, entity.createdAt, entity.updatedAt, entity.version);
+                entity.rescheduledAs, proof, entity.createdAt, entity.updatedAt, entity.version);
     }
 }

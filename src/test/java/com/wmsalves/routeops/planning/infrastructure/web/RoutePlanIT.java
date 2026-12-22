@@ -240,9 +240,12 @@ class RoutePlanIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Route plan conflict"));
 
-        perform(patch("/api/v1/deliveries/{id}/status", toDeliver)
+        perform(post("/api/v1/deliveries/{id}/deliver", toDeliver)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"DELIVERED\"}"), driverToken).andExpect(status().isOk());
+                .content("{\"receivedBy\":\"Helena\"}"), otherDriverToken).andExpect(status().isNotFound());
+        perform(post("/api/v1/deliveries/{id}/deliver", toDeliver)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"receivedBy\":\"Helena\"}"), driverToken).andExpect(status().isOk());
         perform(post("/api/v1/route-plans/{id}/complete", planId), driverToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"));

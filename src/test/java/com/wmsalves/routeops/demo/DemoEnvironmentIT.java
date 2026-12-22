@@ -115,6 +115,7 @@ class DemoEnvironmentIT {
         assertThat(count("SELECT COUNT(*) FROM users WHERE role = 'ADMIN'")).isZero();
         assertThat(count("SELECT COUNT(*) FROM route_plans WHERE planned_date = DATE '2026-03-10'")).isEqualTo(5);
         assertThat(count("SELECT COUNT(*) FROM deliveries WHERE status = 'DELIVERED'")).isPositive();
+        assertThat(count("SELECT COUNT(*) FROM deliveries WHERE status = 'DELIVERED' AND received_by IS NULL")).isZero();
         assertThat(count("SELECT COUNT(*) FROM deliveries WHERE status = 'CREATED'")).isEqualTo(9);
     }
 
@@ -152,7 +153,7 @@ class DemoEnvironmentIT {
                 SELECT p.id FROM route_plans p JOIN drivers d ON d.id = p.driver_id JOIN users u ON u.id = d.user_id
                 WHERE u.email = ?""", UUID.class, DemoScenario.DRIVER_EMAIL);
         openStopsOfVisitorsDriver().forEach(id ->
-                deliveryService.changeStatus(id, DeliveryStatus.DELIVERED, DeliveryAccess.unrestricted()));
+                deliveryService.deliver(id, "Helena", null, DeliveryAccess.unrestricted()));
         routePlanService.complete(planId, Optional.empty());
         assertThat(openStopsOfVisitorsDriver()).isEmpty();
 

@@ -19,6 +19,8 @@ class DeliveryTest {
 
     private static final Clock INITIAL_CLOCK = Clock.fixed(Instant.parse("2026-01-10T10:00:00Z"), ZoneOffset.UTC);
     private static final Clock LATER_CLOCK = Clock.fixed(Instant.parse("2026-01-10T11:00:00Z"), ZoneOffset.UTC);
+    private static final ProofOfDelivery PROOF =
+            new ProofOfDelivery("Helena Souza", "M10 10L20 25", LATER_CLOCK.instant());
 
     @Test
     void shouldFollowTheCompleteValidLifecycle() {
@@ -28,7 +30,7 @@ class DeliveryTest {
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.PLANNED);
         delivery.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.IN_TRANSIT);
-        delivery.changeStatus(DeliveryStatus.DELIVERED, LATER_CLOCK);
+        delivery.deliver(PROOF, LATER_CLOCK);
 
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.DELIVERED);
         assertThat(delivery.getUpdatedAt()).isEqualTo(LATER_CLOCK.instant());
@@ -48,7 +50,7 @@ class DeliveryTest {
         Delivery delivery = newDelivery();
         delivery.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
         delivery.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
-        delivery.changeStatus(DeliveryStatus.DELIVERED, LATER_CLOCK);
+        delivery.deliver(PROOF, LATER_CLOCK);
 
         assertThatThrownBy(() -> delivery.changeStatus(DeliveryStatus.CANCELLED, LATER_CLOCK))
                 .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
@@ -92,6 +94,21 @@ class DeliveryTest {
                 .isInstanceOf(DeliveryNotEditableException.class)
                 .hasMessage("Delivery details cannot be changed while its status is PLANNED");
         assertThat(delivery.getDetails().description()).isEqualTo("Medical supplies");
+    }
+
+    @Test
+    void shouldDeliverOnlyInTransitAndOnlyWithAProof() {
+        Delivery delivery = newDelivery();
+        delivery.changeStatus(DeliveryStatus.PLANNED, LATER_CLOCK);
+        assertThatThrownBy(() -> delivery.deliver(PROOF, LATER_CLOCK))
+                .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
+        delivery.changeStatus(DeliveryStatus.IN_TRANSIT, LATER_CLOCK);
+        assertThatThrownBy(() -> delivery.changeStatus(DeliveryStatus.DELIVERED, LATER_CLOCK))
+                .isInstanceOf(InvalidDeliveryStatusTransitionException.class);
+
+        delivery.deliver(PROOF, LATER_CLOCK);
+
+        assertThat(delivery.getProof()).isEqualTo(PROOF);
     }
 
     @Test

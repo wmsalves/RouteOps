@@ -15,6 +15,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -126,7 +127,7 @@ class DeliveryControllerIT {
 
         mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"DELIVERED\"}"))
+                        .content("{\"status\":\"IN_TRANSIT\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Invalid delivery status transition"));
     }
@@ -239,6 +240,37 @@ class DeliveryControllerIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("RouteOps API"))
                 .andExpect(jsonPath("$.paths['/api/v1/deliveries']").exists());
+    }
+
+    @Test
+    void shouldCompleteADeliveryOnlyWithItsProof() throws Exception {
+        String id = JsonTestHelper.stringValue(createDelivery(), "id");
+        plan(id);
+        deliver(id, "{\"receivedBy\":\"Helena\"}").andExpect(status().isConflict());
+        advance(id, "IN_TRANSIT");
+
+        mockMvc.perform(patch("/api/v1/deliveries/{id}/status", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DELIVERED\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Delivery action not allowed"));
+        deliver(id, "{\"receivedBy\":\" \"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.receivedBy").exists());
+        deliver(id, "{\"receivedBy\":\"Helena\",\"signature\":\"<svg>\"}").andExpect(status().isBadRequest());
+
+        deliver(id, "{\"receivedBy\":\"Helena\",\"signature\":\"M10 10L20 25\"}").andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/deliveries/{id}", id))
+                .andExpect(jsonPath("$.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.proof.receivedBy").value("Helena"))
+                .andExpect(jsonPath("$.proof.signature").value("M10 10L20 25"))
+                .andExpect(jsonPath("$.proof.deliveredAt").exists());
+        deliver(id, "{\"receivedBy\":\"Other\"}").andExpect(status().isConflict());
+    }
+
+    private ResultActions deliver(String id, String body) throws Exception {
+        return mockMvc.perform(post("/api/v1/deliveries/{id}/deliver", id)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     @Test

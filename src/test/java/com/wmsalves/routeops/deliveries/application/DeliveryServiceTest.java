@@ -137,6 +137,21 @@ class DeliveryServiceTest {
     }
 
     @Test
+    void shouldCompleteOnlyWithAProof() {
+        repository.store(deliveryAt(DeliveryStatus.IN_TRANSIT, 2L));
+
+        assertThatThrownBy(() -> service.changeStatus(ID, DeliveryStatus.DELIVERED, DeliveryAccess.unrestricted()))
+                .isInstanceOf(DeliveryActionNotAllowedException.class);
+        assertThatThrownBy(() -> service.deliver(ID, "Helena", null, DeliveryAccess.restrictedTo(UUID.randomUUID())))
+                .isInstanceOf(DeliveryNotFoundException.class);
+        assertThat(repository.saveCount).isZero();
+
+        Delivery delivered = service.deliver(ID, "Helena", null, DeliveryAccess.restrictedTo(DRIVER_USER_ID));
+        assertThat(delivered.getStatus()).isEqualTo(DeliveryStatus.DELIVERED);
+        assertThat(delivered.getProof().receivedBy()).isEqualTo("Helena");
+    }
+
+    @Test
     void shouldSaveBothTheFailedDeliveryAndItsNewAttempt() {
         repository.store(deliveryAt(DeliveryStatus.IN_TRANSIT, 2L));
         service.fail(ID, FailureReason.REFUSED, DeliveryAccess.unrestricted());
@@ -162,7 +177,7 @@ class DeliveryServiceTest {
 
     private static Delivery deliveryAt(DeliveryStatus status, long version) {
         Instant now = CLOCK.instant();
-        return Delivery.reconstitute(ID, details("Medical supplies", DeliveryPriority.HIGH), status, null, null, now,
+        return Delivery.reconstitute(ID, details("Medical supplies", DeliveryPriority.HIGH), status, null, null, null, now,
                 now, version);
     }
 
