@@ -27,11 +27,20 @@ export interface DeliveryDetails {
   windowEnd: string;
 }
 
+export interface ProofOfDelivery {
+  receivedBy: string;
+  /** Caminho SVG em um quadro de 300 por 120. */
+  signature: string | null;
+  deliveredAt: string;
+}
+
 export interface Delivery extends DeliveryDetails {
   id: string;
   status: DeliveryStatus;
   failureReason: FailureReason | null;
   rescheduledAs: string | null;
+  /** Nulo também nas entregas encerradas antes de o comprovante existir. */
+  proof: ProofOfDelivery | null;
   createdAt: string;
   updatedAt: string;
   version: number;

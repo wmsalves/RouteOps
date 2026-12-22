@@ -6,7 +6,8 @@ import { useAuth } from '../auth/AuthContext';
 import { Card, RowText } from '../components/Card';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
-import { deliveryStatusLabels, failureReasonLabels, formatKg, formatTime, priorityLabels } from '../labels';
+import { SignatureImage } from '../components/Signature';
+import { deliveryStatusLabels, failureReasonLabels, formatKg, formatMoment, formatTime, priorityLabels } from '../labels';
 import { canCancelDelivery, canEditDelivery, canRescheduleDelivery } from '../rules';
 import { useAsync } from '../useAsync';
 
@@ -148,6 +149,16 @@ function DeliveryDetailsCard({ delivery, onBack, onEdit, onChanged }: {
           {delivery.rescheduledAs ? ' Já foi reagendada como uma nova entrega.' : ' Reagende para ela voltar à fila de planejamento.'}
         </p>
       )}
+      {delivery.proof && (
+        <div className="block proof">
+          <div>
+            <h3>Recebida por {delivery.proof.receivedBy}</h3>
+            <p className="muted">{formatMoment(delivery.proof.deliveredAt)}{!delivery.proof.signature && ', sem assinatura'}</p>
+          </div>
+          {delivery.proof.signature && <SignatureImage path={delivery.proof.signature} name={delivery.proof.receivedBy} />}
+        </div>
+      )}
+      {delivery.status === 'DELIVERED' && !delivery.proof && <p className="block proof muted">Entregue sem comprovante.</p>}
       <dl className="block facts">
         <div className="wide"><dt>Destino</dt><dd>{delivery.deliveryAddress}</dd></div>
         <div><dt>Receber</dt><dd>{formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}</dd></div>

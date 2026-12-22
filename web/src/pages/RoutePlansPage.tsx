@@ -4,11 +4,12 @@ import { api } from '../api/resources';
 import type { Delivery, Depot, Driver, RoutePlan, Vehicle } from '../api/types';
 import { Card, ProgressTrack } from '../components/Card';
 import { ErrorMessage, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
+import { DeliveredForm } from '../components/DeliveredForm';
 import { FailureForm } from '../components/FailureForm';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { VehicleImage } from '../components/VehicleImage';
-import { deliveryStatusLabels, failureReasonLabels, formatDay, formatKm, formatTime, routePlanStatusLabels } from '../labels';
+import { formatClock, deliveryStatusLabels, failureReasonLabels, formatDay, formatKm, formatTime, routePlanStatusLabels } from '../labels';
 import { groupPlans, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync } from '../useAsync';
 
@@ -192,7 +193,9 @@ function PlanStop({ delivery, arrival, position, busy, showStatus, closable, onU
 }) {
   // Quem encerra a parada é o motorista. A operação só registra por ele quando precisa, por isso os botões ficam guardados.
   const [closing, setClosing] = useState(false);
-  const note = delivery.failureReason ? failureReasonLabels[delivery.failureReason] : arrival && `Previsão ${formatTime(arrival)}`;
+  const note = delivery.failureReason ? failureReasonLabels[delivery.failureReason]
+    : delivery.proof ? `${formatClock(delivery.proof.deliveredAt)}, recebida por ${delivery.proof.receivedBy}`
+    : arrival && `Previsão ${formatTime(arrival)}`;
   return (
     <li className="block">
       <div className="route-stop">
@@ -209,8 +212,7 @@ function PlanStop({ delivery, arrival, position, busy, showStatus, closable, onU
       </div>
       {closable && closing && (
         <div className="actions">
-          <button type="button" className="primary" disabled={busy}
-                  onClick={() => void onUpdate(() => api.changeDeliveryStatus(delivery.id, 'DELIVERED'))}>Entregue</button>
+          <DeliveredForm busy={busy} onConfirm={(receivedBy) => void onUpdate(() => api.deliverDelivery(delivery.id, receivedBy))} />
           <FailureForm busy={busy} onConfirm={(reason) => void onUpdate(() => api.failDelivery(delivery.id, reason))} />
         </div>
       )}
