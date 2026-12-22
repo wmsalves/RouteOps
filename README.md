@@ -1,10 +1,16 @@
 # RouteOps
 
-RouteOps is a portfolio-grade API for delivery management and, in future iterations, route optimization. This first milestone provides a production-minded foundation and a complete delivery lifecycle while deliberately remaining a modular monolith.
+RouteOps is a portfolio project for delivery operations: operators plan routes that leave a depot, drivers report each stop, and a daily overview shows what needs attention. It has a Spring Boot API and a React console, and deliberately remains a modular monolith.
 
 ## Scope
 
-The current version can create deliveries, list them with pagination and filters, retrieve one by ID, edit its details, advance its status, and cancel it. Access is controlled by JWT authentication and three roles. Drivers and vehicles can be registered, and route plans assign ordered deliveries to them, and the API can suggest a stop order for the operator to review. A web console in `web/` covers these flows. It does not yet calculate routes, communicate through Kafka, cache with Redis, or deploy cloud infrastructure.
+- **Planning:** build a route from the waiting deliveries, see arrival times and load, and ask for a better stop order that respects priorities and delivery windows.
+- **Rules:** a vehicle cannot be overloaded, a delivery cannot be planned after its window ends, and a driver or vehicle cannot have two open routes on the same date, even with simultaneous requests.
+- **Tracking:** drivers mark stops as delivered or failed, with a reason; failed deliveries can be rescheduled without losing history.
+- **Daily overview:** every route of the day on a time axis, with delays and failures highlighted.
+- **Access:** JWT authentication with three roles.
+
+Distances are straight lines multiplied by a road factor. The project does not yet use street routing, Kafka, Redis, or cloud infrastructure.
 
 ## Architecture
 
@@ -110,7 +116,12 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 
 ## Web console
 
-`web/` holds a React console in Brazilian Portuguese for trying the API without Swagger: login, deliveries, route plans, drivers, vehicles, and users. Screens adapt to the role, while the API remains the authority on permissions.
+`web/` holds a React console in Brazilian Portuguese. Screens adapt to the role, while the API remains the authority on permissions and rules.
+
+- **Painel:** today's routes on a time axis, refreshed every 30 seconds, with a list of what needs attention.
+- **Planejar:** choose deliveries in a list or on the map, drag the stops or ask for a suggested order, and see arrivals, distance, and load before creating the route.
+- **Rotas:** start, follow, and finish routes. For drivers this is the home screen, designed for a phone.
+- **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is marked with a click on the map.
 
 With the API running on port 8080:
 
@@ -120,11 +131,11 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173> and log in with the administrator of the mode you are running. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
+Open <http://localhost:5173>. The development server proxies `/api` to the API, so no CORS configuration is needed. Serving the production build (`npm run build`) from another origin would still need one.
 
-Route plans can be shown on a map, in the plan form and through **Ver mapa** on each plan, with numbered stops joined by straight lines rather than roads. Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider.
+Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Lines between stops are straight, not the path along the streets.
 
-To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The console offers no action to move a delivery from `CREATED` to `PLANNED` by hand, because only a route plan should do that. Validation messages come from the API, so some appear in English. The session token is kept in `sessionStorage` and is lost when the tab closes.
+To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The session token is kept in `sessionStorage` and is lost when the tab closes.
 
 ## Authentication
 
