@@ -207,17 +207,24 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 {
   "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
   "tokenType": "Bearer",
-  "expiresIn": 3600
+  "expiresIn": 600
 }
 ```
 
-Tokens last one hour by default (`JWT_ACCESS_TOKEN_TTL`). There are no refresh tokens yet, so clients log in again after expiry. A role change takes effect only when the current token expires, because tokens are not checked against the database on each request.
+Access tokens last 10 minutes by default (`JWT_ACCESS_TOKEN_TTL`). Login also sets the `routeops_session` cookie, which `POST /api/v1/auth/refresh` exchanges for a new access token:
+
+- A session ends after 7 days without use (`SESSION_IDLE_TIMEOUT`) or 30 days in total (`SESSION_LIFETIME`).
+- The cookie is `HttpOnly`, `Secure`, and `SameSite=Strict`, so page scripts cannot read it and other sites cannot use it. The database keeps only its hash. Without HTTPS, browsers accept it on `localhost` only; `SESSION_SECURE_COOKIE=false` lifts that for a development network.
+- Each refresh replaces the cookie. If a replaced one comes back after 30 seconds, it may have been copied, so the whole session ends. The 30 seconds let two tabs refresh together.
+- Logging out ends the session. Deactivating a user or resetting their password ends all of their sessions, and changing your own password ends the others.
+
+Access tokens are not checked against the database on each request, so one already issued keeps working until it expires, about 10 minutes at most after its session ends (validation tolerates one minute of clock difference). The public demo has no refresh: its tokens last one hour, because the cookie belongs to the whole browser and would mix visitors who open a different role in each tab.
 
 The first administrator is created at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and only while there are no users; administrators create everyone else. Passwords need at least 12 characters and at most 72 bytes.
 
 After five failed logins for the same email and address, or fifty from the same address, login answers `429 Too Many Requests` with a `Retry-After` header until the 15-minute window ends. A locked account is only locked for that address, so an attacker cannot lock someone else out from elsewhere. Counters live in memory, so they reset on restart and each instance counts on its own. Behind a proxy, enable forwarded headers (`server.forward-headers-strategy`), or every client shares one address.
 
-Deactivating a user or changing a password blocks new logins but does not revoke tokens already issued, which last until they expire. Administrators cannot deactivate themselves, so at least one active administrator always remains.
+Administrators cannot deactivate themselves, so at least one active administrator always remains.
 
 Requests without a valid token receive `401`, and requests whose role is not allowed receive `403`. Health, info, Swagger UI, and OpenAPI endpoints are public.
 
@@ -227,7 +234,10 @@ All dates are represented in UTC using ISO 8601.
 
 | Method  | Path                                | Purpose                                                  | Roles                         |
 | ------- | ----------------------------------- | -------------------------------------------------------- | ----------------------------- |
-| `POST`  | `/api/v1/auth/login`                | Obtain an access token                                   | Public                        |
+| `POST`  | `/api/v1/auth/login`                | Open a session and obtain an access token                | Public                        |
+| `POST`  | `/api/v1/auth/refresh`              | Obtain a new access token with the session cookie        | Session cookie                |
+| `POST`  | `/api/v1/auth/logout`               | End the session of the cookie                            | Session cookie                |
+| `POST`  | `/api/v1/auth/logout-others`        | End your sessions on other devices                       | Any authenticated user        |
 | `GET`   | `/api/v1/demo`                      | Tell whether this is the public demonstration            | Public                        |
 | `POST`  | `/api/v1/demo/sessions`             | Sign in without a password; exists only in the `demo` profile | Public                   |
 | `POST`  | `/api/v1/users`                     | Create a user                                            | `ADMIN`                       |
@@ -418,6 +428,5 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Add refresh tokens and token revocation.
-2. Add observability, idempotency, and richer operational metrics.
-3. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.
+1. Add observability, idempotency, and richer operational metrics.
+2. Introduce RabbitMQ, Kafka, or Redis only when concrete requirements justify them.

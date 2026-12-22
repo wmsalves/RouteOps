@@ -22,11 +22,14 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository repository;
+    private final SessionService sessions;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
-    public UserService(UserRepository repository, PasswordEncoder passwordEncoder, Clock clock) {
+    public UserService(UserRepository repository, SessionService sessions, PasswordEncoder passwordEncoder,
+                       Clock clock) {
         this.repository = repository;
+        this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -64,6 +67,9 @@ public class UserService {
         }
         User user = get(id);
         user.setActive(active);
+        if (!active) {
+            sessions.endOthers(id, null);
+        }
         return repository.save(user);
     }
 
@@ -71,17 +77,20 @@ public class UserService {
     public User resetPassword(UUID id, String newPassword) {
         requireValidPassword(newPassword);
         User user = get(id);
+        sessions.endOthers(id, null);
         user.changePasswordHash(passwordEncoder.encode(newPassword));
         return repository.save(user);
     }
 
+    /** Mantém só a sessão em que a senha foi trocada: quem troca pode estar expulsando alguém. */
     @Transactional
-    public User changeOwnPassword(UUID id, String currentPassword, String newPassword) {
+    public User changeOwnPassword(UUID id, String currentPassword, String newPassword, UUID currentSessionId) {
         User user = get(id);
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw new WrongCurrentPasswordException();
         }
         requireValidPassword(newPassword);
+        sessions.endOthers(id, currentSessionId);
         user.changePasswordHash(passwordEncoder.encode(newPassword));
         return repository.save(user);
     }

@@ -39,7 +39,8 @@ class DemoSessionController {
         environment.refresh();
         String email = request.role().email;
         return userService.findByEmail(email)
-                .map(tokenIssuer::issue)
+                // Sem renovação: o cookie é do navegador inteiro, e quem abre um papel em cada aba os misturaria.
+                .map(user -> tokenIssuer.issue(user, null))
                 .map(TokenResponse::from)
                 .orElseThrow(() -> new IllegalStateException("The demo user %s does not exist".formatted(email)));
     }

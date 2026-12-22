@@ -2,6 +2,7 @@ package com.wmsalves.routeops.identity.infrastructure.security;
 
 import com.wmsalves.routeops.identity.application.CreateUserCommand;
 import com.wmsalves.routeops.identity.application.FakeUserRepository;
+import com.wmsalves.routeops.identity.application.FakeUserSessionRepository;
 import com.wmsalves.routeops.identity.application.UserService;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
 import com.wmsalves.routeops.identity.domain.model.Role;
@@ -25,7 +26,8 @@ class InitialAdminBootstrapTest {
     @BeforeEach
     void setUp() {
         repository = new FakeUserRepository();
-        userService = new UserService(repository, new BCryptPasswordEncoder(4), Clock.systemUTC());
+        userService = new UserService(repository,
+                FakeUserSessionRepository.service(new FakeUserSessionRepository(), repository, Clock.systemUTC()), new BCryptPasswordEncoder(4), Clock.systemUTC());
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.wmsalves.routeops.identity.application.CreateUserCommand;
 import com.wmsalves.routeops.identity.application.UserService;
 import com.wmsalves.routeops.identity.domain.model.Role;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -32,6 +34,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -98,7 +102,7 @@ class AuthenticationIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresIn").value(3600));
+                .andExpect(jsonPath("$.expiresIn").value(600));
     }
 
     @Test
@@ -272,6 +276,96 @@ class AuthenticationIT {
 
         mockMvc.perform(changeOwnPassword(driverToken, PASSWORD, newPassword)).andExpect(status().isOk());
         mockMvc.perform(login("driver@example.com", newPassword)).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldRenewWithACookieThatScriptsCannotReadAndRefuseACopy() throws Exception {
+        MockHttpServletResponse opened = mockMvc.perform(login("driver@example.com", PASSWORD))
+                .andReturn().getResponse();
+        assertThat(opened.getHeader(HttpHeaders.SET_COOKIE))
+                .contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/api/v1/auth", "Max-Age=604800");
+        Cookie first = sessionCookie(opened);
+
+        MockHttpServletResponse renewed = mockMvc.perform(post("/api/v1/auth/refresh").cookie(first))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        Cookie second = sessionCookie(renewed);
+        assertThat(second.getValue()).isNotEqualTo(first.getValue());
+        mockMvc.perform(get("/api/v1/deliveries").header(HttpHeaders.AUTHORIZATION,
+                        bearer(JsonPath.read(renewed.getContentAsString(), "$.accessToken"))))
+                .andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForList("SELECT token_hash FROM user_sessions", String.class))
+                .noneMatch(second.getValue()::contains);
+
+        // Passa da tolerância para duas abas: agora o código antigo só pode ser uma cópia.
+        jdbcTemplate.update("UPDATE user_sessions SET renewed_at = renewed_at - INTERVAL '1 minute'");
+        assertSessionEnded(first);
+        assertSessionEnded(second);
+    }
+
+    @Test
+    void shouldEndTheSessionOnLogout() throws Exception {
+        Cookie session = openSession("driver@example.com");
+        Cookie other = openSession("driver@example.com");
+
+        mockMvc.perform(post("/api/v1/auth/logout").cookie(session))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+        assertSessionEnded(session);
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(other)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/logout")).andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/v1/auth/refresh")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldEndTheOtherSessionsOnRequestAndOnAPasswordChange() throws Exception {
+        Cookie phone = openSession("driver@example.com");
+        MockHttpServletResponse here = mockMvc.perform(login("driver@example.com", PASSWORD)).andReturn().getResponse();
+        String token = JsonPath.read(here.getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(post("/api/v1/auth/logout-others")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/logout-others").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNoContent());
+        assertSessionEnded(phone);
+
+        phone = openSession("driver@example.com");
+        mockMvc.perform(changeOwnPassword(token, PASSWORD, "a-brand-new-password")).andExpect(status().isOk());
+        assertSessionEnded(phone);
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(sessionCookie(here))).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldEndEverySessionWhenAnAdminDeactivatesOrResetsThePassword() throws Exception {
+        String driverId = idOf("driver@example.com");
+        Cookie session = openSession("driver@example.com");
+        mockMvc.perform(put("/api/v1/users/{id}/password", driverId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"%s\"}".formatted(PASSWORD)))
+                .andExpect(status().isOk());
+        assertSessionEnded(session);
+
+        session = openSession("driver@example.com");
+        mockMvc.perform(post("/api/v1/users/{id}/deactivate", driverId).header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/users/{id}/activate", driverId).header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk());
+        assertSessionEnded(session);
+    }
+
+    private Cookie openSession(String email) throws Exception {
+        return sessionCookie(mockMvc.perform(login(email, PASSWORD)).andExpect(status().isOk()).andReturn().getResponse());
+    }
+
+    private static Cookie sessionCookie(MockHttpServletResponse response) {
+        String header = response.getHeader(HttpHeaders.SET_COOKIE);
+        return new Cookie("routeops_session", header.substring(header.indexOf('=') + 1, header.indexOf(';')));
+    }
+
+    private void assertSessionEnded(Cookie session) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(session))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.title").value("Session ended"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
     }
 
     private String idOf(String email) {

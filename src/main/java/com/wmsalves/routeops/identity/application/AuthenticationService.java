@@ -15,21 +15,22 @@ public class AuthenticationService {
 
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
-    private final TokenIssuer tokenIssuer;
+    private final SessionService sessions;
     private final LoginAttemptLimiter limiter;
     private final String unknownUserHash;
 
-    public AuthenticationService(UserRepository repository, PasswordEncoder passwordEncoder, TokenIssuer tokenIssuer,
+    public AuthenticationService(UserRepository repository, PasswordEncoder passwordEncoder, SessionService sessions,
                                  LoginAttemptLimiter limiter) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
-        this.tokenIssuer = tokenIssuer;
+        this.sessions = sessions;
         this.limiter = limiter;
         this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional(readOnly = true)
-    public IssuedToken login(String email, String password, String clientAddress) {
+    /** @param replacedToken código de renovação que o navegador já tinha, ou nulo */
+    @Transactional
+    public SessionTokens login(String email, String password, String clientAddress, String replacedToken) {
         String normalizedEmail = User.normalizeEmail(email);
         limiter.blockedFor(normalizedEmail, clientAddress).ifPresent(retryAfter -> {
             throw new TooManyLoginAttemptsException(retryAfter);
@@ -45,6 +46,6 @@ public class AuthenticationService {
             throw new InvalidCredentialsException();
         }
         limiter.recordSuccess(normalizedEmail, clientAddress);
-        return tokenIssuer.issue(user.get());
+        return sessions.open(user.get(), replacedToken);
     }
 }

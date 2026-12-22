@@ -13,6 +13,8 @@ routeops:
   geocoding:
     url: https://nominatim.openstreetmap.org
   security:
+    session:
+      secure-cookie: false
     jwt:
       secret: local-development-only-secret-do-not-deploy
     admin:

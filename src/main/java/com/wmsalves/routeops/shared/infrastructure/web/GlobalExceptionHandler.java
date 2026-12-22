@@ -16,6 +16,7 @@ import com.wmsalves.routeops.identity.domain.exception.CannotDeactivateSelfExcep
 import com.wmsalves.routeops.identity.domain.exception.EmailAlreadyInUseException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidCredentialsException;
 import com.wmsalves.routeops.identity.domain.exception.InvalidPasswordException;
+import com.wmsalves.routeops.identity.domain.exception.SessionEndedException;
 import com.wmsalves.routeops.identity.domain.exception.TooManyLoginAttemptsException;
 import com.wmsalves.routeops.identity.domain.exception.UserNotFoundException;
 import com.wmsalves.routeops.identity.domain.exception.WrongCurrentPasswordException;
@@ -154,6 +155,11 @@ public class GlobalExceptionHandler {
     ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException exception,
                                                             HttpServletRequest request) {
         return problem(HttpStatus.UNAUTHORIZED, "Invalid credentials", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(SessionEndedException.class)
+    ResponseEntity<ProblemDetail> handleSessionEnded(SessionEndedException exception, HttpServletRequest request) {
+        return problem(HttpStatus.UNAUTHORIZED, "Session ended", exception.getMessage(), request);
     }
 
     @ExceptionHandler(InvalidPasswordException.class)

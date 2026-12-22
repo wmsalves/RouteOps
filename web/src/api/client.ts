@@ -22,22 +22,52 @@ export async function toApiError(response: Response): Promise<ApiError> {
 }
 
 let token: string | null = null;
+/** Devolve o novo token, ou nulo quando a sessão terminou. Sem resposta da API, falha sem encerrar nada. */
+let renew: () => Promise<string | null> = async () => null;
 let onUnauthorized: () => void = () => {};
+let renewing: Promise<string | null> | null = null;
 
-export function configureClient(options: { token: string | null; onUnauthorized: () => void }) {
+export function configureClient(options: {
+  token: string | null; renew: () => Promise<string | null>; onUnauthorized: () => void;
+}) {
   token = options.token;
+  renew = options.renew;
   onUnauthorized = options.onUnauthorized;
 }
 
-export async function request<T>(path: string, options: { method?: string; body?: unknown; anonymous?: boolean } = {}): Promise<T> {
+/** Uma renovação por vez: várias chamadas vencidas ao mesmo tempo esperam a mesma. */
+function renewOnce(): Promise<string | null> {
+  renewing ??= renew().finally(() => { renewing = null; });
+  return renewing;
+}
+
+interface RequestOptions { method?: string; body?: unknown; anonymous?: boolean }
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const usedToken = options.anonymous ? null : token;
+  let response = await send(path, options, usedToken);
+  // Recusar o token é a primeira coisa que a API faz, então repetir o pedido não o executa duas vezes.
+  if (response.status === 401 && usedToken) {
+    // Outra chamada pode já ter renovado enquanto esta esperava a resposta.
+    const current = token && token !== usedToken ? token : await renewOnce();
+    if (current) {
+      token = current;
+      response = await send(path, options, current);
+    }
+    if (response.status === 401) onUnauthorized();
+  }
+  if (!response.ok) throw await toApiError(response);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+async function send(path: string, options: RequestOptions, authorization: string | null): Promise<Response> {
   const headers: Record<string, string> = {};
   // Um token vencido faria a API recusar até um endereço público.
-  if (token && !options.anonymous) headers.Authorization = `Bearer ${token}`;
+  if (authorization) headers.Authorization = `Bearer ${authorization}`;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
-  let response: Response;
   try {
-    response = await fetch(path, {
+    return await fetch(path, {
       method: options.method ?? 'GET',
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -45,13 +75,6 @@ export async function request<T>(path: string, options: { method?: string; body?
   } catch {
     throw new ApiError(0, 'Não foi possível falar com a API');
   }
-
-  if (!response.ok) {
-    // Só encerra a sessão se havia um token: sem ele, o 401 é apenas uma senha incorreta no login.
-    if (response.status === 401 && token && !options.anonymous) onUnauthorized();
-    throw await toApiError(response);
-  }
-  return response.json() as Promise<T>;
 }
 
 export function queryString(params: Record<string, string | number | undefined>): string {

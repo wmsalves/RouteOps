@@ -12,6 +12,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,7 +59,7 @@ public class UserController {
     }
 
     @PostMapping("/{id}/deactivate")
-    @Operation(summary = "Prevent a user from logging in; tokens already issued last until they expire")
+    @Operation(summary = "Prevent a user from logging in and end their sessions; access tokens last until they expire")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "User deactivated"),
             @ApiResponse(responseCode = "404", description = "User not found"),
@@ -74,18 +76,18 @@ public class UserController {
     }
 
     @PutMapping("/{id}/password")
-    @Operation(summary = "Replace a user's password; tokens already issued last until they expire")
+    @Operation(summary = "Replace a user's password and end their sessions; access tokens last until they expire")
     UserResponse resetPassword(@PathVariable UUID id, @Valid @RequestBody ResetPasswordRequest request) {
         return UserResponse.from(service.resetPassword(id, request.password()));
     }
 
     @PutMapping("/me/password")
-    @Operation(summary = "Change your own password")
+    @Operation(summary = "Change your own password and end your other sessions")
     @ApiResponse(responseCode = "400", description = "Wrong current password or invalid new password")
     UserResponse changeOwnPassword(@Valid @RequestBody ChangeOwnPasswordRequest request,
-                                   @Parameter(hidden = true) Authentication authentication) {
-        return UserResponse.from(service.changeOwnPassword(UUID.fromString(authentication.getName()),
-                request.currentPassword(), request.newPassword()));
+                                   @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+        return UserResponse.from(service.changeOwnPassword(UUID.fromString(jwt.getSubject()),
+                request.currentPassword(), request.newPassword(), AuthController.sessionOf(jwt)));
     }
 
     public record ResetPasswordRequest(@NotBlank String password) {

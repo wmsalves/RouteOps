@@ -25,12 +25,14 @@ class UserServiceTest {
 
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private FakeUserRepository repository;
+    private SessionService sessions;
     private UserService service;
 
     @BeforeEach
     void setUp() {
         repository = new FakeUserRepository();
-        service = new UserService(repository, encoder, CLOCK);
+        sessions = FakeUserSessionRepository.service(new FakeUserSessionRepository(), repository, CLOCK);
+        service = new UserService(repository, sessions, encoder, CLOCK);
     }
 
     @Test
@@ -87,13 +89,13 @@ class UserServiceTest {
         User user = service.create(new CreateUserCommand("ana@example.com", PASSWORD, Role.DRIVER));
         String newPassword = "a-brand-new-password";
 
-        assertThatThrownBy(() -> service.changeOwnPassword(user.getId(), "wrong-password-value", newPassword))
+        assertThatThrownBy(() -> service.changeOwnPassword(user.getId(), "wrong-password-value", newPassword, null))
                 .isInstanceOf(WrongCurrentPasswordException.class);
-        assertThatThrownBy(() -> service.changeOwnPassword(user.getId(), PASSWORD, "short"))
+        assertThatThrownBy(() -> service.changeOwnPassword(user.getId(), PASSWORD, "short", null))
                 .isInstanceOf(InvalidPasswordException.class);
         assertThat(encoder.matches(PASSWORD, user.getPasswordHash())).isTrue();
 
-        service.changeOwnPassword(user.getId(), PASSWORD, newPassword);
+        service.changeOwnPassword(user.getId(), PASSWORD, newPassword, null);
 
         assertThat(encoder.matches(newPassword, user.getPasswordHash())).isTrue();
     }
