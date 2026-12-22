@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 interface SpringDataRoutePlanRepository extends JpaRepository<RoutePlanEntity, UUID> {
@@ -15,6 +16,13 @@ interface SpringDataRoutePlanRepository extends JpaRepository<RoutePlanEntity, U
     Page<RoutePlanEntity> findByDriverId(UUID driverId, Pageable pageable);
 
     List<RoutePlanEntity> findByPlannedDateOrderByCreatedAt(LocalDate plannedDate);
+
+    @Query("""
+            select plan from RoutePlanEntity plan join plan.stops stop
+            where stop.deliveryId = :deliveryId
+            and plan.status <> com.wmsalves.routeops.planning.domain.model.RoutePlanStatus.CANCELLED
+            """)
+    Optional<RoutePlanEntity> findActiveByDeliveryId(@Param("deliveryId") UUID deliveryId);
 
     @Query("""
             select stop.deliveryId from RoutePlanEntity plan join plan.stops stop

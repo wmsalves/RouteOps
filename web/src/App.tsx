@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage';
 import { PlanningPage } from './pages/PlanningPage';
 import { DriverPage } from './pages/DriverPage';
 import { RoutePlansPage } from './pages/RoutePlansPage';
+import { TrackingPage } from './pages/TrackingPage';
 import { UsersPage } from './pages/UsersPage';
 import { isBackOffice } from './rules';
 
@@ -54,7 +55,10 @@ export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <Routes>
+          <Route path="/rastreio/:code" element={<TrackingPage />} />
+          <Route path="*" element={<AppRoutes />} />
+        </Routes>
       </BrowserRouter>
     </AuthProvider>
   );

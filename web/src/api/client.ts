@@ -29,9 +29,10 @@ export function configureClient(options: { token: string | null; onUnauthorized:
   onUnauthorized = options.onUnauthorized;
 }
 
-export async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function request<T>(path: string, options: { method?: string; body?: unknown; anonymous?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  // Um token vencido faria a API recusar até um endereço público.
+  if (token && !options.anonymous) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;
@@ -47,7 +48,7 @@ export async function request<T>(path: string, options: { method?: string; body?
 
   if (!response.ok) {
     // Só encerra a sessão se havia um token: sem ele, o 401 é apenas uma senha incorreta no login.
-    if (response.status === 401 && token) onUnauthorized();
+    if (response.status === 401 && token && !options.anonymous) onUnauthorized();
     throw await toApiError(response);
   }
   return response.json() as Promise<T>;

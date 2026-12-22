@@ -355,6 +355,18 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .login .row-text > * { white-space: normal; }
 .login-fields, .account .block { display: grid; gap: 0.8rem; }
 
+/* Rastreio */
+.tracking-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.4rem 0.8rem; margin: 0.45rem 0; }
+.tracking-link > a, .tracking-link > .error { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.tracking-steps { display: grid; gap: 1rem; margin: 0; list-style: none; }
+.tracking-steps li { position: relative; display: flex; align-items: center; gap: 0.7rem; color: var(--muted); }
+.tracking-steps .reached { color: var(--text); }
+.tracking-steps [aria-current] { font-weight: 700; }
+.tracking-mark { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #c3cddc; border-radius: 50%; background: #fff; color: #fff; }
+.reached .tracking-mark { border-color: var(--done); background: var(--done); }
+.tracking-steps li + li::before { content: ''; position: absolute; left: 12px; bottom: 50%; width: 2px; height: calc(100% + 1rem - 26px); margin-bottom: 13px; background: #c3cddc; }
+.tracking-steps li.reached + li.reached::before { background: var(--done); }
+
 /* Usuários e conta */
 .break { overflow-wrap: anywhere; }
 .roles { margin: 0.8rem 0 0; padding: 0; border: 0; }

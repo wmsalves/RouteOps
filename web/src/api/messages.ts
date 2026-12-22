@@ -23,6 +23,8 @@ const translations: [RegExp, string][] = [
   [/^Address search is busy/, 'Há muitas buscas ao mesmo tempo. Tente de novo em alguns segundos.'],
   [/^Address search did not respond$/, 'A busca de endereço não respondeu. Tente de novo ou marque o destino no mapa.'],
   [/^The demonstration reached its limit for today/, 'A demonstração chegou ao limite de hoje. Os dados são refeitos amanhã.'],
+  [/^This tracking link does not exist or has expired/, 'Este link não existe ou já expirou.'],
+  [/^No delivery of the demonstration is on its way now/, 'Nenhuma entrega da demonstração está a caminho agora. Entre como operador e planeje uma rota.'],
   [/^One or more fields are invalid$/, 'Confira os campos'],
 ];
 

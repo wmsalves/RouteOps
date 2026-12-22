@@ -64,6 +64,11 @@ class PostgresRoutePlanRepository implements RoutePlanRepository {
     }
 
     @Override
+    public Optional<RoutePlan> findActiveByDeliveryId(UUID deliveryId) {
+        return repository.findActiveByDeliveryId(deliveryId).map(PostgresRoutePlanRepository::toDomain);
+    }
+
+    @Override
     public Set<UUID> findActiveDeliveryIdsByDriverId(UUID driverId) {
         return Set.copyOf(repository.findActiveDeliveryIdsByDriverId(driverId));
     }

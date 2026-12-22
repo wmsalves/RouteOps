@@ -38,13 +38,22 @@ class ConsoleIT {
     TestRestTemplate http;
 
     @ParameterizedTest
-    @ValueSource(strings = {"/", "/painel", "/rotas"})
+    @ValueSource(strings = {"/", "/painel", "/rotas", "/rastreio/Ab3-_x"})
     void servesTheConsoleOnEveryScreen(String path) {
         ResponseEntity<String> response = http.getForEntity(path, String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("Console de teste");
         assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+    }
+
+    @Test
+    void keepsTheTrackingAddressOutOfSearchEnginesAndOtherSites() {
+        HttpHeaders headers = http.getForEntity("/rastreio/Ab3-_x", String.class).getHeaders();
+
+        assertThat(headers.getFirst("X-Robots-Tag")).contains("noindex");
+        assertThat(headers.getFirst("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(http.getForEntity("/painel", String.class).getHeaders()).doesNotContainKey("X-Robots-Tag");
     }
 
     @Test

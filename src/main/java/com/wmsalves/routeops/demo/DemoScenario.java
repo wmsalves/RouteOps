@@ -26,8 +26,10 @@ import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import com.wmsalves.routeops.planning.domain.model.RoutePlanStatus;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -217,6 +219,24 @@ class DemoScenario {
                 }
             });
         }
+    }
+
+    /**
+     * A última parada aberta do motorista do visitante, que pode encerrá-la em outra aba e ver o rastreio mudar. Se um
+     * operador mexeu nessa rota, serve qualquer entrega de hoje que ainda não chegou.
+     */
+    @Transactional(readOnly = true)
+    UUID deliveryToTrack() {
+        Optional<UUID> visitorsDriver = ROUTES.stream().filter(route -> route.script() == Script.FOR_VISITOR)
+                .findFirst().flatMap(this::driverOf).map(Driver::getId);
+        return routePlans.findByPlannedDate(now().toLocalDate()).stream()
+                .filter(plan -> plan.getStatus().isOpen())
+                .sorted(Comparator.comparing(plan -> !Optional.of(plan.getDriverId()).equals(visitorsDriver)))
+                .flatMap(plan -> plan.getDeliveryIds().reversed().stream())
+                .filter(deliveryId -> !statusOf(deliveryId).isFinished())
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "No delivery of the demonstration is on its way now"));
     }
 
     private User findOrCreateUser(String email, Role role, Supplier<String> passwords) {

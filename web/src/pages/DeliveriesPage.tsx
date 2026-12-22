@@ -7,8 +7,9 @@ import { Card, RowText } from '../components/Card';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
 import { SignatureImage } from '../components/Signature';
+import { TrackingLink } from '../components/TrackingLink';
 import { deliveryStatusLabels, failureReasonLabels, formatKg, formatMoment, formatTime, priorityLabels } from '../labels';
-import { canCancelDelivery, canEditDelivery, canRescheduleDelivery } from '../rules';
+import { canCancelDelivery, canEditDelivery, canRescheduleDelivery, isFinished } from '../rules';
 import { useAsync } from '../useAsync';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker'));
@@ -165,6 +166,7 @@ function DeliveryDetailsCard({ delivery, onBack, onEdit, onChanged }: {
         <div><dt>Peso</dt><dd>{formatKg(delivery.weightKg)}</dd></div>
         <div><dt>Prioridade</dt><dd>{priorityLabels[delivery.priority]}</dd></div>
       </dl>
+      {!isFinished(delivery.status) && <TrackingLink key={delivery.id} deliveryId={delivery.id} />}
       {depot.data ? (
         <Suspense fallback={<div className="route-map" />}><DestinationMap depot={depot.data} delivery={delivery} /></Suspense>
       ) : <div className="route-map" />}

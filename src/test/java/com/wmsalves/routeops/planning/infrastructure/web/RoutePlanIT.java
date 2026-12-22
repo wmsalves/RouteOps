@@ -23,9 +23,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -251,6 +253,87 @@ class RoutePlanIT {
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
         perform(get("/api/v1/route-plans/{id}", planId), driverToken)
                 .andExpect(jsonPath("$.deliveryIds.length()").value(2));
+    }
+
+    @Test
+    void shouldLetAnyoneWithTheLinkFollowADeliveryAndNothingElse() throws Exception {
+        String first = createDelivery();
+        String tracked = createDelivery();
+        String code = trackingCode(tracked);
+        assertThat(code).hasSize(22).isEqualTo(trackingCode(tracked)).isNotEqualTo(trackingCode(first));
+        track(code).andExpect(status().isOk())
+                .andExpect(header().string("X-Robots-Tag", "noindex, nofollow"))
+                .andExpect(jsonPath("$.status").value("CREATED"))
+                .andExpect(jsonPath("$.date").isEmpty());
+
+        String planId = planIdOf(createPlan(driverId, first, tracked));
+        track(code).andExpect(jsonPath("$.status").value("PLANNED"))
+                .andExpect(jsonPath("$.date").value("2026-11-05"))
+                .andExpect(jsonPath("$.expectedFrom").exists())
+                .andExpect(jsonPath("$.stopsBefore").isEmpty());
+        perform(post("/api/v1/route-plans/{id}/start", planId), driverToken).andExpect(status().isOk());
+        track(code).andExpect(jsonPath("$.stopsBefore").value(1));
+        deliver(first);
+        track(code).andExpect(jsonPath("$.stopsBefore").value(0));
+
+        deliver(tracked);
+        String body = track(code).andExpect(jsonPath("$.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.finishedAt").exists())
+                .andReturn().getResponse().getContentAsString();
+        // A lista inteira, para um campo novo não se tornar público sem alguém decidir.
+        assertThat(JsonPath.<java.util.Map<String, Object>>read(body, "$").keySet()).containsExactlyInAnyOrder(
+                "description", "status", "date", "expectedFrom", "expectedUntil", "late", "stopsBefore",
+                "failureReason", "newAttempt", "finishedAt");
+        assertThat(body).doesNotContain("Helena", "Avenue", tracked);
+    }
+
+    @Test
+    void shouldFollowTheNewAttemptAndExpireAWeekAfterTheEnd() throws Exception {
+        String delivery = createDelivery();
+        String code = trackingCode(delivery);
+        String planId = planIdOf(createPlan(driverId, delivery));
+        perform(post("/api/v1/route-plans/{id}/start", planId), driverToken).andExpect(status().isOk());
+        perform(post("/api/v1/deliveries/{id}/fail", delivery).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"RECIPIENT_ABSENT\"}"), driverToken).andExpect(status().isOk());
+        track(code).andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.failureReason").value("RECIPIENT_ABSENT"));
+
+        String retry = JsonPath.read(perform(post("/api/v1/deliveries/{id}/reschedule", delivery), operatorToken)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        track(code).andExpect(jsonPath("$.status").value("CREATED")).andExpect(jsonPath("$.newAttempt").value(true));
+
+        perform(post("/api/v1/deliveries/{id}/cancel", retry), operatorToken).andExpect(status().isOk());
+        track(code).andExpect(jsonPath("$.status").value("CANCELLED"));
+        jdbcTemplate.update("UPDATE deliveries SET updated_at = now() - INTERVAL '8 days' WHERE id = ?::uuid", retry);
+        track(code).andExpect(status().isNotFound()).andExpect(jsonPath("$.title").value("Tracking link not found"));
+        track("unknown").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldCreateTrackingLinksOnlyForTheBackOffice() throws Exception {
+        String delivery = createDelivery();
+        createPlan(driverId, delivery).andExpect(status().isCreated());
+
+        perform(post("/api/v1/deliveries/{id}/tracking-link", delivery), driverToken).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/deliveries/{id}/tracking-link", delivery)).andExpect(status().isUnauthorized());
+        perform(post("/api/v1/deliveries/{id}/tracking-link", UUID.randomUUID()), operatorToken)
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/demo/tracking")).andExpect(status().isNotFound());
+    }
+
+    private String trackingCode(String deliveryId) throws Exception {
+        return JsonPath.read(perform(post("/api/v1/deliveries/{id}/tracking-link", deliveryId), operatorToken)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.code");
+    }
+
+    /** Sem token, como o destinatário. */
+    private ResultActions track(String code) throws Exception {
+        return mockMvc.perform(get("/api/v1/tracking/{code}", code));
+    }
+
+    private void deliver(String deliveryId) throws Exception {
+        perform(post("/api/v1/deliveries/{id}/deliver", deliveryId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"receivedBy\":\"Helena\"}"), driverToken).andExpect(status().isOk());
     }
 
     @Test
