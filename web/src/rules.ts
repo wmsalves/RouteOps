@@ -40,10 +40,18 @@ export function vehicleKind(model: string): VehicleKind {
 
 export type RoutePlanAction = 'start' | 'complete' | 'cancel';
 
-export function routePlanActions(plan: RoutePlan, role: Role): RoutePlanAction[] {
-  if (plan.status === 'PLANNED') return isBackOffice(role) ? ['start', 'cancel'] : ['start'];
+export function routePlanActions(plan: RoutePlan): RoutePlanAction[] {
+  if (plan.status === 'PLANNED') return ['start', 'cancel'];
   if (plan.status === 'IN_PROGRESS') return ['complete'];
   return [];
+}
+
+/** Rota que o motorista deve ver primeiro: a que está em andamento ou, sem nenhuma, a próxima a iniciar. */
+export function currentPlan(plans: RoutePlan[]): RoutePlan | null {
+  const earliest = (status: RoutePlan['status']) => plans
+    .filter((plan) => plan.status === status)
+    .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate))[0];
+  return earliest('IN_PROGRESS') ?? earliest('PLANNED') ?? null;
 }
 
 /** Caminho desenhado no mapa: sai do centro de distribuição e passa pelas entregas na ordem recebida. */

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
 import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus } from '../api/types';
-import { useAuth, useSession } from '../auth/AuthContext';
+import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
 import { deliveryStatusLabels, failureReasonLabels, formatKg, formatTime, priorityLabels } from '../labels';
-import { canCancelDelivery, canEditDelivery, canRescheduleDelivery, isBackOffice, nextDeliveryStatus } from '../rules';
+import { canCancelDelivery, canEditDelivery, canRescheduleDelivery, nextDeliveryStatus } from '../rules';
 import { useAsync } from '../useAsync';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker'));
@@ -13,14 +13,12 @@ const LocationPicker = lazy(() => import('../components/LocationPicker'));
 const PAGE_SIZE = 20;
 
 export function DeliveriesPage() {
-  const { role } = useSession();
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState<DeliveryStatus | ''>('');
   const [priority, setPriority] = useState<DeliveryPriority | ''>('');
   const [editing, setEditing] = useState<Delivery | 'new' | null>(null);
   const deliveries = useAsync(() => api.listDeliveries({ page, size: PAGE_SIZE, status, priority }), [page, status, priority]);
   const action = useAction();
-  const backOffice = isBackOffice(role);
 
   async function act(operation: () => Promise<unknown>) {
     await action.run(operation);
@@ -29,7 +27,7 @@ export function DeliveriesPage() {
 
   return (
     <>
-      <PageHeader title="Entregas" action={backOffice && (
+      <PageHeader title="Entregas" action={(
         <button className="primary" type="button" onClick={() => setEditing('new')}>Nova entrega</button>
       )} />
 
@@ -57,7 +55,7 @@ export function DeliveriesPage() {
       <ErrorMessage message={deliveries.error ?? action.error} />
 
       {deliveries.data && deliveries.data.content.length === 0 && !deliveries.loading && (
-        <p className="empty">{backOffice ? 'Nenhuma entrega encontrada.' : 'Nenhuma entrega atribuída a você.'}</p>
+        <p className="empty">Nenhuma entrega encontrada.</p>
       )}
 
       {deliveries.data && deliveries.data.content.length > 0 && (
@@ -96,14 +94,14 @@ export function DeliveriesPage() {
                           <FailureForm busy={action.busy}
                                        onConfirm={(reason) => void act(() => api.failDelivery(delivery.id, reason))} />
                         )}
-                        {backOffice && canRescheduleDelivery(delivery) && (
+                        {canRescheduleDelivery(delivery) && (
                           <button type="button" disabled={action.busy}
                                   onClick={() => void act(() => api.rescheduleDelivery(delivery.id))}>Reagendar</button>
                         )}
-                        {backOffice && canEditDelivery(delivery) && (
+                        {canEditDelivery(delivery) && (
                           <button type="button" onClick={() => setEditing(delivery)}>Editar</button>
                         )}
-                        {backOffice && canCancelDelivery(delivery) && (
+                        {canCancelDelivery(delivery) && (
                           <button className="danger" type="button" disabled={action.busy}
                                   onClick={() => {
                                     if (window.confirm(`Cancelar a entrega "${delivery.description}"?`)) {

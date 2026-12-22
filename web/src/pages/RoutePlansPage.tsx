@@ -1,12 +1,11 @@
 import { lazy, Suspense, useState } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, Depot, Driver, RoutePlan, Vehicle } from '../api/types';
-import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
 import { RouteSource } from '../components/RouteSource';
 import { deliveryStatusLabels, formatDate, formatKm, formatTime, routePlanStatusLabels } from '../labels';
-import { isBackOffice, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
+import { isFinished, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync } from '../useAsync';
 
 const RouteMap = lazy(() => import('../components/RouteMap'));
@@ -24,24 +23,21 @@ interface Reference {
 }
 
 export function RoutePlansPage() {
-  const { role } = useSession();
-  const backOffice = isBackOffice(role);
   const [page, setPage] = useState(0);
   const plans = useAsync(() => api.listRoutePlans(page), [page]);
-  // Motoristas não podem listar a frota: para eles, o cartão mostra só a rota.
   const reference = useAsync<Reference>(async () => {
     const [depot, drivers, vehicles] = await Promise.all([
-      api.depot(), backOffice ? api.listDrivers() : null, backOffice ? api.listVehicles() : null,
+      api.depot(), api.listDrivers(), api.listVehicles(),
     ]);
-    return { depot, drivers: drivers?.content ?? [], vehicles: vehicles?.content ?? [] };
-  }, [backOffice]);
+    return { depot, drivers: drivers.content, vehicles: vehicles.content };
+  }, []);
 
   return (
     <>
-      <PageHeader title={backOffice ? 'Rotas' : 'Minhas rotas'} />
+      <PageHeader title="Rotas" />
       <ErrorMessage message={plans.error ?? reference.error} />
       {plans.data && plans.data.content.length === 0 && !plans.loading && (
-        <p className="empty">{backOffice ? 'Nenhuma rota criada ainda.' : 'Nenhuma rota atribuída a você.'}</p>
+        <p className="empty">Nenhuma rota criada ainda.</p>
       )}
       <div className="cards">
         {plans.data?.content.map((plan) => (
@@ -54,7 +50,6 @@ export function RoutePlansPage() {
 }
 
 function PlanCard({ plan, reference, onChanged }: { plan: RoutePlan; reference: Reference | null; onChanged: () => void }) {
-  const { role } = useSession();
   const [showMap, setShowMap] = useState(false);
   const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
   const path = useAsync(async () => (showMap ? api.routePlanPath(plan.id) : null), [plan.id, showMap]);
@@ -104,7 +99,7 @@ function PlanCard({ plan, reference, onChanged }: { plan: RoutePlan; reference: 
         </div>
       )}
       <div className="actions">
-        {routePlanActions(plan, role).map((planAction) => (
+        {routePlanActions(plan).map((planAction) => (
           <button key={planAction} type="button" className={planAction === 'cancel' ? 'danger' : 'primary'}
                   disabled={action.busy || (planAction === 'complete' && !allFinished)}
                   title={planAction === 'complete' && !allFinished ? 'Encerre todas as entregas primeiro' : undefined}

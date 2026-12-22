@@ -15,22 +15,23 @@ function Item({ to, icon, children, highlight = false }: { to: string; icon: Ico
 export function Layout() {
   const { logout, demo } = useAuth();
   const { role } = useSession();
-  const backOffice = isBackOffice(role);
 
   return (
     <div className="app">
       <header className="topbar">
         <Logo />
-        {/* No celular, este menu vira uma barra no pé da tela. */}
-        <nav aria-label="Principal">
-          {backOffice && <Item to="/painel" icon="dashboard">Painel</Item>}
-          <Item to="/rotas" icon="routes">Rotas</Item>
-          <Item to="/entregas" icon="deliveries">Entregas</Item>
-          {backOffice && <Item to="/motoristas" icon="drivers">Motoristas</Item>}
-          {backOffice && <Item to="/veiculos" icon="vehicles">Veículos</Item>}
-          {role === 'ADMIN' && <Item to="/usuarios" icon="users">Usuários</Item>}
-          {backOffice && <Item to="/planejar" icon="plan" highlight>Planejar</Item>}
-        </nav>
+        {/* O motorista tem uma tela só. No celular, este menu vira uma barra no pé da tela. */}
+        {isBackOffice(role) && (
+          <nav aria-label="Principal">
+            <Item to="/painel" icon="dashboard">Painel</Item>
+            <Item to="/rotas" icon="routes">Rotas</Item>
+            <Item to="/entregas" icon="deliveries">Entregas</Item>
+            <Item to="/motoristas" icon="drivers">Motoristas</Item>
+            <Item to="/veiculos" icon="vehicles">Veículos</Item>
+            {role === 'ADMIN' && <Item to="/usuarios" icon="users">Usuários</Item>}
+            <Item to="/planejar" icon="plan" highlight>Planejar</Item>
+          </nav>
+        )}
         <div className="topbar-account">
           {/* A conta só serve para trocar a senha, e ninguém tem a senha da demonstração. */}
           {demo === false && (

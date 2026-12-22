@@ -8,6 +8,7 @@ import { DeliveriesPage } from './pages/DeliveriesPage';
 import { DriversPage, VehiclesPage } from './pages/FleetPages';
 import { LoginPage } from './pages/LoginPage';
 import { PlanningPage } from './pages/PlanningPage';
+import { DriverPage } from './pages/DriverPage';
 import { RoutePlansPage } from './pages/RoutePlansPage';
 import { UsersPage } from './pages/UsersPage';
 import { isBackOffice } from './rules';
@@ -22,6 +23,12 @@ function AdminOnly({ children }: { children: ReactNode }) {
   return role === 'ADMIN' ? children : <Navigate to="/painel" replace />;
 }
 
+/** O motorista e a operação usam o mesmo endereço, cada um com a sua tela. */
+function Routing() {
+  const { role } = useSession();
+  return isBackOffice(role) ? <RoutePlansPage /> : <DriverPage />;
+}
+
 function AppRoutes() {
   const { session } = useAuth();
   if (!session) return <LoginPage />;
@@ -31,8 +38,8 @@ function AppRoutes() {
       <Route element={<Layout />}>
         <Route path="/painel" element={<BackOfficeOnly><DashboardPage /></BackOfficeOnly>} />
         <Route path="/planejar" element={<BackOfficeOnly><PlanningPage /></BackOfficeOnly>} />
-        <Route path="/entregas" element={<DeliveriesPage />} />
-        <Route path="/rotas" element={<RoutePlansPage />} />
+        <Route path="/entregas" element={<BackOfficeOnly><DeliveriesPage /></BackOfficeOnly>} />
+        <Route path="/rotas" element={<Routing />} />
         <Route path="/motoristas" element={<BackOfficeOnly><DriversPage /></BackOfficeOnly>} />
         <Route path="/veiculos" element={<BackOfficeOnly><VehiclesPage /></BackOfficeOnly>} />
         <Route path="/usuarios" element={<AdminOnly><UsersPage /></AdminOnly>} />
