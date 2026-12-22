@@ -15,6 +15,9 @@ const paths = {
   late: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.500 2" /></>,
   failed: <><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>,
   urgent: <path d="M6 21V4h11l-2.500 4L17 12H6" />,
+  waiting: <path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1.500 3h5l1.500-3h5" />,
+  next: <path d="M9 5l7 7-7 7" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
   done: <><circle cx="12" cy="12" r="9" /><path d="M8 12.500l2.700 2.700L16 9.500" /></>,
 };
 
@@ -33,10 +36,10 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 export function Logo() {
   return (
     <span className="logo">
-      <svg width="44" height="26" viewBox="0 0 44 26" fill="none" aria-hidden="true">
-        <path d="M6 20h11c5 0 5-14 10-14h11" stroke="#FFC83A" strokeWidth="3.500" strokeLinecap="round" />
-        <circle cx="6" cy="20" r="4" fill="#0E3B3E" stroke="#fff" strokeWidth="3" />
-        <circle cx="38" cy="6" r="4" fill="#fff" stroke="#fff" strokeWidth="3" />
+      <svg width="38" height="22" viewBox="0 0 44 26" fill="none" aria-hidden="true">
+        <path d="M6 20h11c5 0 5-14 10-14h11" stroke="#FFB000" strokeWidth="3.500" strokeLinecap="round" />
+        <circle cx="6" cy="20" r="4" fill="#fff" stroke="#0E5A5E" strokeWidth="3" />
+        <circle cx="38" cy="6" r="4" fill="#0E5A5E" stroke="#0E5A5E" strokeWidth="3" />
       </svg>
       RouteOps
     </span>

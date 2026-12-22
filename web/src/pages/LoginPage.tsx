@@ -2,12 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, useAction } from '../components/common';
 import { Logo } from '../components/Icon';
+import { Scene } from '../components/Scene';
 
 export function LoginPage() {
   const { demo } = useAuth();
 
   return (
     <main className="login">
+      <Scene />
       {demo === true && <DemoLogin />}
       {demo === false && <PasswordLogin />}
     </main>

@@ -4,8 +4,12 @@ import { roleLabels } from '../labels';
 import { isBackOffice } from '../rules';
 import { Icon, Logo, type IconName } from './Icon';
 
-function Item({ to, icon, children }: { to: string; icon: IconName; children: string }) {
-  return <NavLink to={to}><Icon name={icon} size={22} />{children}</NavLink>;
+function Item({ to, icon, children, highlight = false }: { to: string; icon: IconName; children: string; highlight?: boolean }) {
+  return (
+    <NavLink to={to} className={({ isActive }) => `${highlight ? 'highlight' : ''}${isActive ? ' active' : ''}`}>
+      <Icon name={icon} size={22} />{children}
+    </NavLink>
+  );
 }
 
 export function Layout() {
@@ -15,21 +19,24 @@ export function Layout() {
 
   return (
     <div className="app">
-      <header className="rail">
+      <header className="topbar">
         <Logo />
+        {/* No celular, este menu vira uma barra no pé da tela. */}
         <nav aria-label="Principal">
           {backOffice && <Item to="/painel" icon="dashboard">Painel</Item>}
-          {backOffice && <Item to="/planejar" icon="plan">Planejar</Item>}
           <Item to="/rotas" icon="routes">Rotas</Item>
           <Item to="/entregas" icon="deliveries">Entregas</Item>
           {backOffice && <Item to="/motoristas" icon="drivers">Motoristas</Item>}
           {backOffice && <Item to="/veiculos" icon="vehicles">Veículos</Item>}
           {role === 'ADMIN' && <Item to="/usuarios" icon="users">Usuários</Item>}
+          {backOffice && <Item to="/planejar" icon="plan" highlight>Planejar</Item>}
         </nav>
-        <div className="rail-account">
+        <div className="topbar-account">
           {/* A conta só serve para trocar a senha, e ninguém tem a senha da demonstração. */}
-          {demo === false && <NavLink to="/conta" title={roleLabels[role]}><Icon name="account" size={22} />Conta</NavLink>}
-          <button type="button" onClick={logout}><Icon name="logout" size={22} />Sair</button>
+          {demo === false && (
+            <NavLink to="/conta" title={roleLabels[role]} aria-label="Conta"><Icon name="account" size={22} /></NavLink>
+          )}
+          <button type="button" onClick={logout} title="Sair" aria-label="Sair"><Icon name="logout" size={22} /></button>
         </div>
       </header>
       <main className="content">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, RouteOverview, StopOverview } from './api/types';
-import { alertsOf, countStops, formatDelay, stopPositions, timeScale } from './overview';
+import { alertsOf, featuredRoute, formatDelay, routePulse } from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -10,37 +10,31 @@ const route = (...stops: StopOverview[]) => ({ planId: 'plano', driverName: 'Ana
 const overview = (...routes: RouteOverview[]): DailyOverview =>
   ({ date: '2026-12-21', now: '11:20:00', routes, waitingDeliveries: 0, urgentWaitingDeliveries: 0 });
 
-describe('countStops', () => {
-  it('conta uma entrega atrasada só como atrasada', () => {
-    const counts = countStops([route(stop({ late: true }), stop({}), stop({ status: 'DELIVERED' }))]);
-    expect(counts).toMatchObject({ late: 1, transit: 1, done: 1 });
+describe('routePulse', () => {
+  it('resume a rota pela parada em pior situação', () => {
+    const running = { status: 'IN_PROGRESS' as const };
+    expect(routePulse({ ...route(stop({}), stop({ late: true })), ...running })).toBe('late');
+    expect(routePulse({ ...route(stop({ status: 'DELIVERED' }), stop({})), ...running })).toBe('on-time');
+    expect(routePulse({ ...route(stop({ status: 'DELIVERED' }), stop({ status: 'FAILED' })), ...running })).toBe('finished');
+    expect(routePulse({ ...route(stop({ status: 'PLANNED' })), status: 'PLANNED' })).toBe('waiting');
   });
 });
 
-describe('timeScale', () => {
-  it('cobre o horário comercial e cresce com as paradas', () => {
-    expect(timeScale(overview())).toEqual({ start: 420, end: 1080 });
-    expect(timeScale(overview(route(stop({ plannedArrival: '05:30:00' }), stop({ plannedArrival: '20:50:00' })))))
-      .toEqual({ start: 300, end: 1320 });
-  });
-});
+describe('featuredRoute', () => {
+  const running = (planId: string, ...stops: StopOverview[]): RouteOverview => ({ ...route(...stops), planId, status: 'IN_PROGRESS' });
 
-describe('stopPositions', () => {
-  const scale = { start: 420, end: 1080 };
-
-  it('afasta paradas próximas sem trocar a ordem', () => {
-    const positions = stopPositions([stop({}), stop({ plannedArrival: '09:05:00' }), stop({ plannedArrival: '09:10:00' })], scale);
-    expect(positions[1] - positions[0]).toBeCloseTo(2.9);
-    expect(positions[2] - positions[1]).toBeCloseTo(2.9);
+  it('escolhe a próxima chegada, sem contar rotas atrasadas ou encerradas', () => {
+    const day = overview(
+      running('tarde', stop({ plannedArrival: '15:00:00' })),
+      running('cedo', stop({ status: 'DELIVERED', plannedArrival: '08:00:00' }), stop({ plannedArrival: '12:30:00' })),
+      running('atrasada', stop({ late: true, plannedArrival: '10:00:00' })),
+      running('encerrada', stop({ status: 'DELIVERED' })),
+    );
+    expect(featuredRoute(day)?.planId).toBe('cedo');
   });
 
-  it('cabe na linha mesmo com muitas paradas no fim do dia ou sem horário', () => {
-    for (const plannedArrival of ['17:59:00', null]) {
-      const positions = stopPositions(Array.from({ length: 50 }, () => stop({ plannedArrival })), scale);
-      expect(Math.min(...positions)).toBeGreaterThanOrEqual(1.99);
-      expect(Math.max(...positions)).toBeLessThanOrEqual(98.01);
-      positions.slice(1).forEach((position, index) => expect(position).toBeGreaterThan(positions[index]));
-    }
+  it('não escolhe nenhuma quando não há chegada prevista', () => {
+    expect(featuredRoute(overview(running('sem horário', stop({ plannedArrival: null }))))).toBeNull();
   });
 });
 
@@ -49,7 +43,7 @@ describe('alertsOf', () => {
     const alerts = alertsOf(overview(route(
       stop({ status: 'DELIVERED' }), stop({ plannedArrival: '10:40:00', late: true }), stop({ plannedArrival: '11:00:00', late: true }),
     )));
-    expect(alerts).toMatchObject([{ kind: 'late', stopIndex: 1, minutes: 40, others: 1 }]);
+    expect(alerts).toMatchObject([{ kind: 'late', stopIndex: 1, minutes: 40 }]);
   });
 
   it('para de avisar um insucesso já reagendado', () => {

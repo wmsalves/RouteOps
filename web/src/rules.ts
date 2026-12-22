@@ -29,6 +29,15 @@ export function canCancelDelivery(delivery: Delivery): boolean {
   return !isFinished(delivery.status);
 }
 
+export type VehicleKind = 'pickup' | 'truck' | 'van';
+
+/** Só escolhe a ilustração: o cadastro guarda o modelo como texto livre, e o que não for reconhecido vira furgão. */
+export function vehicleKind(model: string): VehicleKind {
+  if (/strada|saveiro|montana|toro|hilux|s10|ranger|oroch|picape|pickup/i.test(model)) return 'pickup';
+  if (/master|sprinter|daily|accelo|delivery|cargo|hr\b|bongo|caminh[aã]o/i.test(model)) return 'truck';
+  return 'van';
+}
+
 export type RoutePlanAction = 'start' | 'complete' | 'cancel';
 
 export function routePlanActions(plan: RoutePlan, role: Role): RoutePlanAction[] {
