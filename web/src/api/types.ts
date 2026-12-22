@@ -91,6 +91,12 @@ export interface Depot {
   longitude: number;
 }
 
+export interface AddressMatch {
+  label: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface StopOverview {
   deliveryId: string;
   description: string;

@@ -14,6 +14,8 @@ export default function LocationPicker({ depot, position, onPick }: LocationPick
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const marker = useRef<L.Marker | null>(null);
+  // O clique já está à vista; uma posição vinda de fora, como a da busca, precisa ser trazida para a tela.
+  const clicked = useRef('');
   const pick = useRef(onPick);
   pick.current = onPick;
   const start = useRef(position ?? [depot.latitude, depot.longitude]);
@@ -28,7 +30,9 @@ export default function LocationPicker({ depot, position, onPick }: LocationPick
     instance.on('click', ({ latlng }) => {
       // O mapa se repete para os lados; wrap devolve a longitude ao intervalo que a API aceita.
       const { lat, lng } = latlng.wrap();
-      pick.current(Number(lat.toFixed(6)), Number(lng.toFixed(6)));
+      const [latitude, longitude] = [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+      clicked.current = `${latitude},${longitude}`;
+      pick.current(latitude, longitude);
     });
     map.current = instance;
     return () => {
@@ -42,7 +46,12 @@ export default function LocationPicker({ depot, position, onPick }: LocationPick
   useEffect(() => {
     if (!map.current) return;
     marker.current?.remove();
-    marker.current = latitude === null || longitude === null ? null : L.marker([latitude, longitude], {
+    marker.current = null;
+    if (latitude === null || longitude === null) return;
+    if (clicked.current !== `${latitude},${longitude}`) {
+      map.current.setView([latitude, longitude], Math.max(map.current.getZoom(), 15));
+    }
+    marker.current = L.marker([latitude, longitude], {
       icon: L.divIcon({ className: 'map-stop', iconSize: [24, 24] }), keyboard: false, alt: 'Destino',
     }).addTo(map.current);
   }, [latitude, longitude]);

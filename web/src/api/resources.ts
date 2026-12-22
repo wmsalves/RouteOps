@@ -1,5 +1,6 @@
 import { queryString, request } from './client';
 import type {
+  AddressMatch,
   DailyOverview,
   Delivery,
   DeliveryDetails,
@@ -46,6 +47,7 @@ export const api = {
   },
 
   overview: (date?: string) => request<DailyOverview>(`/api/v1/dashboard${queryString({ date })}`),
+  searchAddress: (query: string) => request<AddressMatch[]>(`/api/v1/addresses${queryString({ query })}`),
   depot: () => request<Depot>('/api/v1/depot'),
 
   listDrivers: (page = 0, size = MAX_PAGE_SIZE) =>

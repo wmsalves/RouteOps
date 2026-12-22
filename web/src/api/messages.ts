@@ -17,6 +17,9 @@ const translations: [RegExp, string][] = [
   [/^Delivery details cannot be changed/, 'Esta entrega já está em uma rota e não pode mais ser editada.'],
   [/(was modified by another request|is at version \d+)/, 'Outra pessoa alterou esta entrega. Atualize a página e tente de novo.'],
   [/^The delivery window must start before it ends$/, 'O início da janela precisa ser antes do fim.'],
+  [/^Address search is not configured$/, 'A busca de endereço está desligada neste servidor. Marque o destino no mapa.'],
+  [/^Address search is busy/, 'Há muitas buscas ao mesmo tempo. Tente de novo em alguns segundos.'],
+  [/^Address search did not respond$/, 'A busca de endereço não respondeu. Tente de novo ou marque o destino no mapa.'],
   [/^One or more fields are invalid$/, 'Confira os campos'],
 ];
 

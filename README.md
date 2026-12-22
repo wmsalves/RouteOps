@@ -26,6 +26,7 @@ com.wmsalves.routeops
 │       └── web             # REST controller and API DTOs
 ├── identity                # Users, login, JWT issuing, and access rules (same layers)
 ├── fleet                   # Drivers and vehicles (same layers)
+├── geocoding               # Address search (same layers)
 ├── planning                # Route plans, schedule, optimizer, and daily overview (same layers)
 ├── demo                    # Fictional data, only in the dev profile
 └── shared.infrastructure   # Cross-cutting configuration and error handling
@@ -121,7 +122,7 @@ Stop the database with `docker compose down`. Add `-v` only when you intentional
 - **Painel:** today's routes on a time axis, refreshed every 30 seconds, with a list of what needs attention.
 - **Planejar:** choose deliveries in a list or on the map, drag the stops or ask for a suggested order, and see arrivals, distance, and load before creating the route.
 - **Rotas:** start, follow, and finish routes. For drivers this is the home screen, designed for a phone.
-- **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is marked with a click on the map.
+- **Entregas, Motoristas, Veículos, Usuários:** records. The destination of a delivery is found by its address or marked with a click on the map.
 
 With the API running on port 8080:
 
@@ -185,6 +186,7 @@ All dates are represented in UTC using ISO 8601.
 | `GET`   | `/api/v1/route-plans`, `/{id}`      | List route plans or retrieve one                         | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/route-plans/{id}/deliveries` | List the deliveries of a plan in stop order            | `ADMIN`, `OPERATOR`, `DRIVER` |
 | `GET`   | `/api/v1/dashboard?date=`           | Routes of a day with the progress of each stop           | `ADMIN`, `OPERATOR`           |
+| `GET`   | `/api/v1/addresses?query=`          | Coordinates of an address, up to five matches            | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/depot`                     | Depot where routes start                                 | Any authenticated user        |
 | `POST`  | `/api/v1/deliveries`                | Create a delivery                                        | `ADMIN`, `OPERATOR`           |
 | `GET`   | `/api/v1/deliveries?page=0&size=20` | List deliveries (maximum page size: 100)                 | `ADMIN`, `OPERATOR`, `DRIVER` |
@@ -288,6 +290,20 @@ CREATED → PLANNED → IN_TRANSIT → DELIVERED
 
 A failure needs a reason: `RECIPIENT_ABSENT`, `REFUSED`, `ADDRESS_NOT_FOUND`, or `OTHER`. Rescheduling creates a new delivery with the same details and links it through `rescheduledAs`, so the original route keeps its real outcome.
 
+### Address search
+
+The API asks a [Nominatim](https://nominatim.org) server for the coordinates of an address, only when the user presses the search button. The browser never calls that server, so every user shares one cache and one rate limit.
+
+| Variable                      | Default                                                    | Meaning                                              |
+| ----------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
+| `GEOCODING_URL`               | empty; the public server in the `dev` profile              | Nominatim server; empty turns the search off         |
+| `GEOCODING_COUNTRY_CODES`     | `br`                                                       | Countries accepted in the results                    |
+| `OUTBOUND_USER_AGENT`         | `RouteOps/0.1 (+https://github.com/wmsalves/routeops)`     | Identifies the application to external services      |
+| `OUTBOUND_TIMEOUT`            | `PT4S`                                                     | Limit to connect, and to receive the response        |
+| `OUTBOUND_MINIMUM_INTERVAL`   | `PT1.2S`                                                   | Minimum interval between two calls to a service      |
+
+The [public server](https://operations.osmfoundation.org/policies/nominatim/) accepts at most one request per second for the whole application and forbids autocomplete. The searched text is sent to it, so use your own server for real customer addresses. The cache and the rate limit live in memory and count per instance.
+
 ### Concurrency
 
 Every delivery response includes a `version`, which increases with each change. `PUT` requires the `version` the client last read, in the same body as the fields being replaced, and answers `409 Conflict` if the delivery has changed since then. Status changes and cancellation do not take a version because the lifecycle rules already guard them; if two of them race, the losing request also receives `409 Conflict`.
@@ -316,7 +332,7 @@ Errors use `application/problem+json` following RFC 7807 / RFC 9457 Problem Deta
 
 ## Roadmap
 
-1. Use road distances and paths from a routing provider, and search addresses instead of clicking on the map.
+1. Use road distances and paths from a routing provider.
 2. Publish a demonstration environment and add proof of delivery, live tracking, and a public tracking link.
 3. Add refresh tokens and token revocation.
 4. Add observability, idempotency, and richer operational metrics.

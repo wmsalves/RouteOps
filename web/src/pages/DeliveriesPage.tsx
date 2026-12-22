@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
-import type { Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus } from '../api/types';
+import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus } from '../api/types';
 import { useSession } from '../auth/AuthContext';
 import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { FailureForm } from '../components/FailureForm';
@@ -188,14 +188,12 @@ function DeliveryForm({ delivery, onClose, onSaved }: {
       <Field label="Receber até">
         <input type="time" required value={form.windowEnd} onChange={(event) => setForm({ ...form, windowEnd: event.target.value })} />
       </Field>
-      <div className="wide">
-        <Field label="Endereço de destino">
-          <input required maxLength={500} value={form.deliveryAddress} onChange={(event) => setForm({ ...form, deliveryAddress: event.target.value })} />
-        </Field>
-      </div>
+      <AddressField address={form.deliveryAddress} onChange={(deliveryAddress) => setForm({ ...form, deliveryAddress })}
+                    onFound={(latitude, longitude) => setForm((current) =>
+                      ({ ...current, deliveryLatitude: String(latitude), deliveryLongitude: String(longitude) }))} />
       <div className="wide location">
         <div>
-          <p>Marque o destino no mapa. As coordenadas são preenchidas com o clique.</p>
+          <p>Busque o endereço ou clique no mapa para marcar o destino.</p>
           <Field label="Latitude">
             <input type="number" required min={-90} max={90} step="any" value={form.deliveryLatitude}
                    onChange={(event) => setForm({ ...form, deliveryLatitude: event.target.value })} />
@@ -218,5 +216,53 @@ function DeliveryForm({ delivery, onClose, onSaved }: {
         <button type="button" onClick={onClose}>Voltar</button>
       </div>
     </form>
+  );
+}
+
+/** A busca só acontece no botão: o serviço público usado por ela não permite sugestões enquanto se digita. */
+function AddressField({ address, onChange, onFound }: {
+  address: string;
+  onChange: (address: string) => void;
+  onFound: (latitude: number, longitude: number) => void;
+}) {
+  const [matches, setMatches] = useState<AddressMatch[] | null>(null);
+  const { error, busy, run } = useAction();
+
+  function choose(match: AddressMatch) {
+    onFound(match.latitude, match.longitude);
+    setMatches(null);
+  }
+
+  async function search() {
+    setMatches(null);
+    await run(async () => {
+      const found = await api.searchAddress(address);
+      if (found.length === 1) choose(found[0]);
+      else setMatches(found);
+    });
+  }
+
+  return (
+    <div className="wide address">
+      <Field label="Endereço de destino">
+        <input required maxLength={500} placeholder="Rua, número, bairro e cidade" value={address}
+               onChange={(event) => { onChange(event.target.value); setMatches(null); }} />
+      </Field>
+      <button type="button" className="outline" disabled={busy || address.trim().length < 3} onClick={() => void search()}>
+        {busy ? 'Buscando…' : 'Buscar no mapa'}
+      </button>
+      <ErrorMessage message={error} />
+      {matches && (
+        <div className="address-matches" role="status">
+          {matches.length === 0
+            ? <p>Endereço não encontrado. Tente sem o complemento ou marque o destino no mapa.</p>
+            : <p>Qual destes é o destino?</p>}
+          {matches.map((match) => (
+            <button key={`${match.latitude},${match.longitude}`} type="button" onClick={() => choose(match)}>{match.label}</button>
+          ))}
+          {matches.length > 0 && <p className="muted small">Resultados © colaboradores do OpenStreetMap</p>}
+        </div>
+      )}
+    </div>
   );
 }
