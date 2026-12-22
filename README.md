@@ -167,7 +167,7 @@ Render generates `JWT_SECRET` and deploys each push to `main` after the CI check
 - **Minha rota:** the only screen of a driver, designed for a phone. It shows one stop at a time, with buttons to open the GPS and to report it as delivered or not, and any later stop can be taken first.
 - **Entregas:** deliveries filtered by situation, next to the details and destination of the chosen one. Register, edit, cancel, or reschedule a delivery; its destination is found by address or marked with a click on the map.
 - **Motoristas, Veículos:** who and what is available, with today's route of each one.
-- **Usuários:** accounts and roles, for administrators.
+- **Usuários:** accounts next to the details of the chosen one, for administrators. Create a user, reset a password, or block and restore access.
 
 With the API running on port 8080:
 

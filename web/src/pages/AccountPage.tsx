@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
-import { ErrorMessage, Field, PageHeader, useAction } from '../components/common';
+import { ErrorMessage, Field, useAction } from '../components/common';
+import { Icon } from '../components/Icon';
 
 export function AccountPage() {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -19,10 +20,9 @@ export function AccountPage() {
   }
 
   return (
-    <>
-      <PageHeader title="Minha conta" />
-      <form className="panel form-grid" onSubmit={(event) => void submit(event)}>
-        <h2>Alterar senha</h2>
+    <form className="card account" aria-labelledby="account-title" onSubmit={(event) => void submit(event)}>
+      <header><span className="tile"><Icon name="account" /></span><h1 id="account-title">Alterar senha</h1></header>
+      <div className="block">
         <Field label="Senha atual">
           <input type="password" required autoComplete="current-password" value={currentPassword}
                  onChange={(event) => setCurrentPassword(event.target.value)} />
@@ -31,10 +31,10 @@ export function AccountPage() {
           <input type="password" required minLength={12} autoComplete="new-password" value={newPassword}
                  onChange={(event) => setNewPassword(event.target.value)} />
         </Field>
-        <ErrorMessage message={error} />
-        <div className="form-actions"><button className="primary" type="submit" disabled={busy}>Alterar</button></div>
-        {changed && <p className="success" role="status">Senha alterada.</p>}
-      </form>
-    </>
+      </div>
+      <ErrorMessage message={error} />
+      {changed && <p className="notice" role="status">Senha alterada.</p>}
+      <button className="primary large" type="submit" disabled={busy}>Alterar senha</button>
+    </form>
   );
 }
