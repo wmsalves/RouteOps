@@ -1,14 +1,20 @@
 import { ApiError } from './api/client';
-import type { Delivery } from './api/types';
+import type { Delivery, FailureReason } from './api/types';
 import { describeError } from './components/common';
 import { deliveryStatusLabels, failureReasonLabels } from './labels';
 
 /** O que o motorista tentou registrar em uma parada. */
-export interface StopAttempt { deliveryId: string; status: 'DELIVERED' | 'FAILED' }
+export interface StopAttempt { deliveryId: string; status: 'DELIVERED' | 'FAILED'; reason?: FailureReason }
+
+/** Prazo de cada envio, e da leitura depois dele: sem limite, a internet muito lenta deixaria os botões travados. */
+export const DRIVER_TIMEOUT_MS = 15_000;
 
 /** Na rua, falta de rede é o erro mais comum. Não diz que nada foi registrado, porque só a resposta pode ter se perdido. */
 export function describeDriverError(failure: unknown): string {
   if (failure instanceof ApiError && failure.status === 0) return 'Sem conexão. Tente de novo.';
+  if (failure instanceof ApiError && failure.status === 408) {
+    return 'A resposta demorou demais. Tente de novo: nada fica registrado duas vezes.';
+  }
   if (failure instanceof ApiError && failure.status >= 500) return 'O sistema não respondeu. Tente de novo em instantes.';
   return describeError(failure);
 }
@@ -23,7 +29,9 @@ export function closedStopNotice(deliveries: Delivery[], attempt: StopAttempt | 
   const { description, status, failureReason } = delivery;
   if (status === 'DELIVERED' && attempt.status === status) return `Entrega registrada: ${description}.`;
   if (status === 'FAILED' && attempt.status === status) {
-    return `Não entregue: ${description}${failureReason ? ` (${failureReasonLabels[failureReason].toLowerCase()})` : ''}.`;
+    const recorded = failureReason ? ` (${failureReasonLabels[failureReason].toLowerCase()})` : '';
+    if (failureReason === attempt.reason) return `Não entregue: ${description}${recorded}.`;
+    return `Esta parada já estava encerrada como não entregue${recorded}: ${description}. O motivo que você escolheu não foi usado.`;
   }
   if (status === 'DELIVERED' || status === 'FAILED' || status === 'CANCELLED') {
     return `Esta parada já estava encerrada como ${deliveryStatusLabels[status].toLowerCase()}: ${description}.`;

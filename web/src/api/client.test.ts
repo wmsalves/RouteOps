@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureClient, queryString, request, toApiError } from './client';
 
 describe('toApiError', () => {
@@ -78,5 +78,58 @@ describe('queryString', () => {
   it('omite filtros vazios', () => {
     expect(queryString({ page: 0, status: '', priority: undefined })).toBe('?page=0');
     expect(queryString({ status: '' })).toBe('');
+  });
+});
+
+describe('prazo da resposta', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('desiste do pedido quando o prazo vence', async () => {
+    const fetch = vi.fn((_path: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+      init.signal!.addEventListener('abort', () => reject(new Error('cancelado')));
+    }));
+    vi.stubGlobal('fetch', fetch);
+
+    const result = expect(request('/a', { timeoutMs: 1000 })).rejects.toMatchObject({ status: 408 });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetch.mock.calls[0][1].signal!.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await result;
+    expect(fetch.mock.calls[0][1].signal!.aborted).toBe(true);
+  });
+
+  it('não envia o pedido depois do prazo quando a renovação do acesso demora', async () => {
+    let renewed = (_token: string) => {};
+    configureClient({
+      token: 'vencido', renew: () => new Promise((resolve) => { renewed = resolve; }), onUnauthorized: () => {},
+    });
+    const executed: string[] = [];
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      init.signal!.throwIfAborted();
+      const accepted = (init.headers as Record<string, string>).Authorization === 'Bearer novo';
+      if (accepted) executed.push(path);
+      return new Response('{}', { status: accepted ? 200 : 401 });
+    });
+
+    const result = expect(request('/a', { timeoutMs: 1000 })).rejects.toMatchObject({ status: 408 });
+    await vi.advanceTimersByTimeAsync(1000);
+    await result;
+    renewed('novo');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(executed).toEqual([]);
+  });
+
+  it('não deixa o relógio correndo depois da resposta', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 200 }));
+
+    await expect(request('/a', { timeoutMs: 1000 })).resolves.toEqual({});
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -6,7 +6,7 @@ import { ErrorMessage, Field, StatusBadge, useAction } from '../components/commo
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { SignaturePad } from '../components/Signature';
-import { closedStopNotice, describeDriverError, type StopAttempt } from '../driver';
+import { closedStopNotice, describeDriverError, DRIVER_TIMEOUT_MS, type StopAttempt } from '../driver';
 import { deliveryStatusLabels, failureReasonLabels, formatDate, formatKg, formatKm, formatLongDate, formatTime, routePlanStatusLabels } from '../labels';
 import { currentPlan, isFinished } from '../rules';
 import { useAsync } from '../useAsync';
@@ -16,18 +16,25 @@ const PLANS_SHOWN = 20;
 
 /** Tela do motorista: uma parada por vez, com botões que dão para tocar com o polegar. */
 export function DriverPage() {
-  const plans = useAsync(() => api.listRoutePlans(0, PLANS_SHOWN), []);
+  const plans = useAsync((updating) => api.listRoutePlans(0, PLANS_SHOWN, updating ? DRIVER_TIMEOUT_MS : undefined), []);
+  /** A rota mudou, mas a lista não pôde ser lida de novo: pode haver outra rota que a tela não conhece. */
+  const [outdated, setOutdated] = useState(false);
   const all = plans.data?.content ?? [];
   const current = currentPlan(all);
   const others = all.filter((plan) => plan !== current && plan.status !== 'CANCELLED');
 
   async function changePlan(id: string, change: 'start' | 'complete') {
+    setOutdated(false);
+    let recorded = false;
     try {
-      const changed = await api.runRoutePlanAction(id, change);
+      const changed = await api.runRoutePlanAction(id, change, DRIVER_TIMEOUT_MS);
+      recorded = true;
       // Se a próxima leitura falhar, a tela segue com o que a API já gravou, e não com o botão antigo.
       plans.setData((page) => page && { ...page, content: page.content.map((plan) => (plan.id === id ? changed : plan)) });
     } finally {
-      await plans.reload();
+      const updated = await plans.reload();
+      // Quando o próprio envio falhou, o erro dele já aparece junto do botão.
+      setOutdated(recorded && !updated);
     }
   }
 
@@ -35,8 +42,10 @@ export function DriverPage() {
     <div className="driver">
       <h1 className="visually-hidden">Minha rota</h1>
       {!plans.data && <ErrorMessage message={plans.error} />}
-      {!plans.data && plans.loading && <div className="card skeleton" aria-label="Carregando a rota" role="status" />}
-      {plans.data && !current && (
+      {!current && plans.loading && <div className="card skeleton" aria-label="Carregando a rota" role="status" />}
+      {outdated && <ErrorMessage message="Não deu para atualizar. Recarregue a página." />}
+      {/* Concluída a rota, só a leitura seguinte diz se há outra. */}
+      {plans.data && !current && !plans.loading && !plans.error && (
         <Card icon="routes" title="Minha rota">
           <p className="block">Nenhuma rota aberta. Quando a operação planejar a próxima, ela aparece aqui.</p>
         </Card>
@@ -59,7 +68,7 @@ export function DriverPage() {
 }
 
 function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 'start' | 'complete') => Promise<void> }) {
-  const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
+  const deliveries = useAsync((updating) => api.routePlanDeliveries(plan.id, updating ? DRIVER_TIMEOUT_MS : undefined), [plan.id, plan.version]);
   const stopAction = useAction(describeDriverError);
   const [attempt, setAttempt] = useState<StopAttempt | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -82,8 +91,8 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
     if (notice) window.scrollTo({ top: 0 });
   }, [notice]);
 
-  async function closeStop(deliveryId: string, status: StopAttempt['status'], operation: () => Promise<Delivery>) {
-    setAttempt({ deliveryId, status });
+  async function closeStop(tried: StopAttempt, operation: () => Promise<Delivery>) {
+    setAttempt(tried);
     await stopAction.run(async () => {
       try {
         const closed = await operation();
@@ -129,9 +138,10 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
         <NextStop key={next.delivery.id} {...next} busy={stopAction.busy}
                   sending={stopAction.busy && attempt?.deliveryId === next.delivery.id}
                   error={attempt?.deliveryId === next.delivery.id ? stopAction.error : null} onBack={() => setAttempt(null)}
-                  onDelivered={(receivedBy, signature) => void closeStop(next.delivery.id, 'DELIVERED',
-                    () => api.deliverDelivery(next.delivery.id, receivedBy, signature))}
-                  onFailed={(reason) => void closeStop(next.delivery.id, 'FAILED', () => api.failDelivery(next.delivery.id, reason))} />
+                  onDelivered={(receivedBy, signature) => void closeStop({ deliveryId: next.delivery.id, status: 'DELIVERED' },
+                    () => api.deliverDelivery(next.delivery.id, receivedBy, signature, DRIVER_TIMEOUT_MS))}
+                  onFailed={(reason) => void closeStop({ deliveryId: next.delivery.id, status: 'FAILED', reason },
+                    () => api.failDelivery(next.delivery.id, reason, DRIVER_TIMEOUT_MS))} />
       )}
       {started && deliveries.data && !next && (
         <Card icon="done" title="Todas as paradas encerradas">
@@ -192,6 +202,16 @@ function PlanAction({ label, run }: { label: string; run: () => Promise<void> })
   );
 }
 
+/** Explica por que a parada ainda não pode ser confirmada. Só aparece se demorar, para não piscar a cada parada. */
+function UpdatingHint() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return visible ? <p className="wide" role="status">Atualizando as paradas. Aguarde para confirmar esta.</p> : null;
+}
+
 function RouteOnMap({ planId, stops }: { planId: string; stops: Delivery[] }) {
   const depot = useAsync(() => api.depot(), []);
   const path = useAsync(() => api.routePlanPath(planId), [planId]);
@@ -225,6 +245,7 @@ function NextStop({ delivery, position, arrival, busy, sending, error, onBack, o
   const [receivedBy, setReceivedBy] = useState('');
   const [signature, setSignature] = useState('');
   const [reason, setReason] = useState<FailureReason | null>(null);
+  const updating = busy && !sending;
 
   function back() {
     setClosing(null);
@@ -247,6 +268,7 @@ function NextStop({ delivery, position, arrival, busy, sending, error, onBack, o
       </div>
       {closing === null && (
         <div className="next-stop-actions">
+          {updating && <UpdatingHint />}
           <a className="button wide" target="_blank" rel="noreferrer"
              href={`https://www.google.com/maps/dir/?api=1&destination=${delivery.deliveryLatitude},${delivery.deliveryLongitude}`}>
             <Icon name="navigate" />Abrir no GPS
@@ -266,6 +288,7 @@ function NextStop({ delivery, position, arrival, busy, sending, error, onBack, o
             <SignaturePad path={signature} onChange={setSignature} />
           </div>
           <ErrorMessage message={error} />
+          {updating && <UpdatingHint />}
           <button type="submit" className="primary" disabled={busy}>{sending ? 'Enviando…' : 'Confirmar'}</button>
           <button type="button" disabled={busy} onClick={back}>Voltar</button>
         </form>
@@ -281,6 +304,7 @@ function NextStop({ delivery, position, arrival, busy, sending, error, onBack, o
             </label>
           ))}
           <ErrorMessage message={error} />
+          {updating && <UpdatingHint />}
           <button type="submit" className="primary" disabled={busy || !reason}>{sending ? 'Enviando…' : 'Confirmar'}</button>
           <button type="button" disabled={busy} onClick={back}>Voltar</button>
         </form>

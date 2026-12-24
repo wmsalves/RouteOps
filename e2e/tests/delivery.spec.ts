@@ -237,13 +237,25 @@ test('iniciar e concluir a rota não dependem da leitura seguinte', async ({ set
     await expect(street.getByRole('status').filter({ hasText: `Não entregue: ${description} (entrega recusada).` })).toBeInViewport();
   });
 
-  await test.step('a API conclui e a leitura falha: a tela mostra a rota concluída', async () => {
-    await street.route(plans, (route) => route.abort(), { times: 1 });
-    const failed = street.waitForEvent('requestfailed', (request) => plans.test(request.url()));
+  await test.step('a API conclui e a leitura falha: a tela não diz que não há outra rota', async () => {
+    const another = `Abajur ${unique()}`;
+    await setup.post('/route-plans', {
+      driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-11', deliveryIds: [await setup.delivery(another)],
+    });
+    let fail = () => {};
+    const slow = new Promise<void>((resolve) => { fail = resolve; });
+    await street.route(plans, async (route) => { await slow; await route.abort(); }, { times: 1 });
     await street.getByRole('button', { name: 'Concluir rota' }).click();
-    await failed;
-    await expect(street.getByText('Nenhuma rota aberta.')).toBeVisible();
+    await expect(street.getByRole('status', { name: 'Carregando a rota' })).toBeVisible();
+    await expect(street.getByText('Nenhuma rota aberta.')).toHaveCount(0);
+    fail();
+    await expect(street.getByRole('alert')).toHaveText('Não deu para atualizar. Recarregue a página.');
     await expect(street.getByRole('button', { name: 'Concluir rota' })).toHaveCount(0);
+    await expect(street.getByText('Nenhuma rota aberta.')).toHaveCount(0);
+
+    await street.reload();
+    await expect(street.getByText(another)).toBeVisible();
+    await expect(street.getByRole('alert')).toHaveCount(0);
   });
 });
 
@@ -261,5 +273,121 @@ test('a rota iniciada aparece mesmo quando a leitura seguinte falha', async ({ s
   await street.getByRole('button', { name: 'Iniciar rota' }).click();
   await expect(street.getByRole('button', { name: 'Entregue', exact: true })).toBeVisible();
   await expect(street.getByRole('button', { name: 'Iniciar rota' })).toHaveCount(0);
+  await expect(street.getByRole('alert')).toHaveText('Não deu para atualizar. Recarregue a página.');
+});
+
+test('sem resposta no prazo, o motorista tenta de novo e vê o que ficou registrado', async ({ setup, open }) => {
+  const [first, second] = [`Piano ${unique()}`, `Banco ${unique()}`];
+  const crew = await setup.crew();
+  const deliveryIds = [await setup.delivery(first), await setup.delivery(second)];
+  await setup.post('/route-plans', { driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds });
+  const street = await open(phone);
+  await street.clock.install();
+  await signIn(street, crew.account, 'Minha rota');
+  await expect(street.getByText(first)).toBeVisible();
+  const late = 'A resposta demorou demais. Tente de novo: nada fica registrado duas vezes.';
+  const stops = '**/api/v1/route-plans/*/deliveries';
+  const confirm = street.getByRole('button', { name: 'Confirmar' });
+  const hint = street.getByText('Atualizando as paradas. Aguarde para confirmar esta.');
+
+  await test.step('o início que não chega à API pode ser repetido', async () => {
+    await street.route('**/api/v1/route-plans/*/start', () => {}, { times: 1 });
+    const sent = street.waitForRequest('**/start');
+    await street.getByRole('button', { name: 'Iniciar rota' }).click();
+    await sent;
+    await street.clock.fastForward(15_000);
+    await expect(street.getByRole('alert')).toHaveText(late);
+    await street.getByRole('button', { name: 'Iniciar rota' }).click();
+    await expect(street.getByRole('button', { name: 'Entregue', exact: true })).toBeVisible();
+    await expect(street.getByRole('alert')).toHaveCount(0);
+  });
+
+  await test.step('a API registra a entrega, mas a resposta e a leitura não chegam', async () => {
+    let recorded = () => {};
+    const answer = new Promise<void>((resolve) => { recorded = resolve; });
+    await street.route('**/api/v1/deliveries/*/deliver', async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      recorded();
+    }, { times: 1 });
+    await street.route(stops, () => {}, { times: 1 });
+    await street.getByRole('button', { name: 'Entregue', exact: true }).click();
+    await street.getByLabel('Quem recebeu').fill('Helena Prado');
+    await confirm.click();
+    await answer;
+    const reading = street.waitForRequest(stops);
+    await street.clock.fastForward(15_000);
+    await reading;
+    await street.clock.fastForward(15_000);
+    await expect(street.getByRole('alert')).toHaveText(late);
+    await expect(street.getByLabel('Quem recebeu')).toHaveValue('Helena Prado');
+  });
+
+  await test.step('o reenvio não duplica, e a próxima parada explica a espera da leitura', async () => {
+    const repeated = street.waitForResponse((response) => response.url().endsWith('/deliver'));
+    await confirm.click();
+    expect((await repeated).status()).toBe(409);
+    await expect(street.getByRole('status').filter({ hasText: `Entrega registrada: ${first}.` })).toBeInViewport();
+    await expect(street.getByText('Recebida por Helena Prado')).toHaveCount(1);
+
+    await street.route(stops, () => {}, { times: 1 });
+    await street.getByRole('button', { name: 'Não entregue' }).click();
+    await street.getByRole('radio', { name: 'Entrega recusada' }).check();
+    await confirm.click();
+    await expect(street.getByRole('status').filter({ hasText: `Não entregue: ${second} (entrega recusada).` })).toBeInViewport();
+    await expect(hint).toHaveCount(0);
+  });
+});
+
+test('enquanto as paradas são relidas, a próxima explica por que está travada', async ({ setup, open }) => {
+  const [first, second] = [`Relógio ${unique()}`, `Cômoda ${unique()}`];
+  const crew = await setup.crew();
+  const deliveryIds = [await setup.delivery(first), await setup.delivery(second)];
+  const plan = await setup.post('/route-plans', {
+    driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds,
+  });
+  await setup.post(`/route-plans/${plan.id}/start`);
+  const street = await open(phone);
+  await street.clock.install();
+  await signIn(street, crew.account, 'Minha rota');
+  const confirm = street.getByRole('button', { name: 'Confirmar' });
+  const hint = street.getByText('Atualizando as paradas. Aguarde para confirmar esta.');
+
+  await street.getByRole('button', { name: 'Entregue', exact: true }).click();
+  await street.getByLabel('Quem recebeu').fill('Helena Prado');
+  await street.route('**/api/v1/route-plans/*/deliveries', () => {}, { times: 1 });
+  await confirm.click();
+  await expect(street.getByRole('status').filter({ hasText: `Entrega registrada: ${first}.` })).toBeVisible();
+  await street.clock.fastForward(1_000);
+  await expect(hint).toBeVisible();
+  await street.getByRole('button', { name: 'Entregue', exact: true }).click();
+  await street.getByLabel('Quem recebeu').fill('Rui Prado');
+  await street.clock.fastForward(1_000);
+  await expect(hint).toBeVisible();
+  await expect(confirm).toBeDisabled();
+
+  await street.clock.fastForward(15_000);
+  await expect(hint).toHaveCount(0);
+  await confirm.click();
+  await expect(street.getByRole('status').filter({ hasText: `Entrega registrada: ${second}.` })).toBeVisible();
+});
+
+test('o motorista sabe quando a operação já registrou outro motivo', async ({ setup, open }) => {
+  const description = `Estante ${unique()}`;
+  const crew = await setup.crew();
+  const deliveryId = await setup.delivery(description);
+  const plan = await setup.post('/route-plans', {
+    driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds: [deliveryId],
+  });
+  await setup.post(`/route-plans/${plan.id}/start`);
+  const street = await open(phone);
+  await signIn(street, crew.account, 'Minha rota');
+
+  await street.getByRole('button', { name: 'Não entregue' }).click();
+  await street.getByRole('radio', { name: 'Entrega recusada' }).check();
+  await setup.post(`/deliveries/${deliveryId}/fail`, { reason: 'RECIPIENT_ABSENT' });
+  await street.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(street.getByRole('status').filter({
+    hasText: `Esta parada já estava encerrada como não entregue (destinatário ausente): ${description}. O motivo que você escolheu não foi usado.`,
+  })).toBeInViewport();
   await expect(street.getByRole('alert')).toHaveCount(0);
 });

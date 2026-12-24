@@ -41,18 +41,37 @@ function renewOnce(): Promise<string | null> {
   return renewing;
 }
 
-interface RequestOptions { method?: string; body?: unknown; anonymous?: boolean }
+interface RequestOptions { method?: string; body?: unknown; anonymous?: boolean; timeoutMs?: number }
 
+/** Sem `timeoutMs`, espera o quanto for preciso. Vencido o prazo, falha com 408, mas a API pode ter executado o pedido. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (options.timeoutMs === undefined) return perform<T>(path, options);
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new ApiError(408, 'A API demorou demais para responder'));
+      // Também impede que o pedido saia depois do prazo, se ainda estava renovando o acesso.
+      controller.abort();
+    }, options.timeoutMs);
+  });
+  try {
+    return await Promise.race([perform<T>(path, options, controller.signal), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function perform<T>(path: string, options: RequestOptions, signal?: AbortSignal): Promise<T> {
   const usedToken = options.anonymous ? null : token;
-  let response = await send(path, options, usedToken);
+  let response = await send(path, options, usedToken, signal);
   // Recusar o token é a primeira coisa que a API faz, então repetir o pedido não o executa duas vezes.
   if (response.status === 401 && usedToken) {
     // Outra chamada pode já ter renovado enquanto esta esperava a resposta.
     const current = token && token !== usedToken ? token : await renewOnce();
     if (current) {
       token = current;
-      response = await send(path, options, current);
+      response = await send(path, options, current, signal);
     }
     if (response.status === 401) onUnauthorized();
   }
@@ -60,7 +79,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-async function send(path: string, options: RequestOptions, authorization: string | null): Promise<Response> {
+async function send(path: string, options: RequestOptions, authorization: string | null, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = {};
   // Um token vencido faria a API recusar até um endereço público.
   if (authorization) headers.Authorization = `Bearer ${authorization}`;
@@ -71,6 +90,7 @@ async function send(path: string, options: RequestOptions, authorization: string
       method: options.method ?? 'GET',
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal,
     });
   } catch {
     throw new ApiError(0, 'Não foi possível falar com a API');
