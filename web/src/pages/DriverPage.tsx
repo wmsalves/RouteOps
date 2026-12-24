@@ -21,6 +21,16 @@ export function DriverPage() {
   const current = currentPlan(all);
   const others = all.filter((plan) => plan !== current && plan.status !== 'CANCELLED');
 
+  async function changePlan(id: string, change: 'start' | 'complete') {
+    try {
+      const changed = await api.runRoutePlanAction(id, change);
+      // Se a próxima leitura falhar, a tela segue com o que a API já gravou, e não com o botão antigo.
+      plans.setData((page) => page && { ...page, content: page.content.map((plan) => (plan.id === id ? changed : plan)) });
+    } finally {
+      await plans.reload();
+    }
+  }
+
   return (
     <div className="driver">
       <h1 className="visually-hidden">Minha rota</h1>
@@ -31,7 +41,7 @@ export function DriverPage() {
           <p className="block">Nenhuma rota aberta. Quando a operação planejar a próxima, ela aparece aqui.</p>
         </Card>
       )}
-      {current && <CurrentRoute key={current.id} plan={current} onChanged={plans.reload} />}
+      {current && <CurrentRoute key={current.id} plan={current} onChange={(change) => changePlan(current.id, change)} />}
       {others.length > 0 && (
         <Card icon="waiting" title="Outras rotas">
           {others.map((plan) => (
@@ -48,7 +58,7 @@ export function DriverPage() {
   );
 }
 
-function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => Promise<void> }) {
+function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 'start' | 'complete') => Promise<void> }) {
   const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
   const stopAction = useAction(describeDriverError);
   const [attempt, setAttempt] = useState<StopAttempt | null>(null);
@@ -113,10 +123,11 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
       {!deliveries.data && <ErrorMessage message={deliveries.error} />}
 
       {!started && (
-        <PlanAction label="Iniciar rota" onChanged={onChanged} run={() => api.runRoutePlanAction(plan.id, 'start')} />
+        <PlanAction label="Iniciar rota" run={() => onChange('start')} />
       )}
       {started && next && (
         <NextStop key={next.delivery.id} {...next} busy={stopAction.busy}
+                  sending={stopAction.busy && attempt?.deliveryId === next.delivery.id}
                   error={attempt?.deliveryId === next.delivery.id ? stopAction.error : null} onBack={() => setAttempt(null)}
                   onDelivered={(receivedBy, signature) => void closeStop(next.delivery.id, 'DELIVERED',
                     () => api.deliverDelivery(next.delivery.id, receivedBy, signature))}
@@ -125,7 +136,7 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
       {started && deliveries.data && !next && (
         <Card icon="done" title="Todas as paradas encerradas">
           <p className="block">Conclua a rota para avisar a operação e liberar o veículo.</p>
-          <PlanAction label="Concluir rota" onChanged={onChanged} run={() => api.runRoutePlanAction(plan.id, 'complete')} />
+          <PlanAction label="Concluir rota" run={() => onChange('complete')} />
         </Card>
       )}
 
@@ -142,7 +153,9 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
               </>
             );
             return started ? (
-              <button key={delivery.id} type="button" className="row" title="Atender esta parada agora" onClick={() => choose(delivery.id)}>
+              // Trocar de parada durante o envio esconderia o resultado dele.
+              <button key={delivery.id} type="button" className="row" title="Atender esta parada agora" disabled={stopAction.busy}
+                      onClick={() => choose(delivery.id)}>
                 {content}
               </button>
             ) : <div key={delivery.id} className="row">{content}</div>;
@@ -167,18 +180,14 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
 }
 
 /** Cada botão guarda o próprio erro, para a falha de um não aparecer junto do outro. */
-function PlanAction({ label, run, onChanged }: { label: string; run: () => Promise<unknown>; onChanged: () => Promise<void> }) {
+function PlanAction({ label, run }: { label: string; run: () => Promise<void> }) {
   const action = useAction(describeDriverError);
-
-  async function submit() {
-    await action.run(run);
-    await onChanged();
-  }
-
   return (
     <div className="driver-plan-action">
       <ErrorMessage message={action.error} />
-      <button type="button" className="primary driver-action" disabled={action.busy} onClick={() => void submit()}>{label}</button>
+      <button type="button" className="primary driver-action" disabled={action.busy} onClick={() => void action.run(run)}>
+        {action.busy ? 'Enviando…' : label}
+      </button>
     </div>
   );
 }
@@ -202,13 +211,15 @@ interface NextStopProps {
   position: number;
   arrival: string | null;
   busy: boolean;
+  /** Falso quando o envio em andamento é o da parada anterior. */
+  sending: boolean;
   error: string | null;
   onBack: () => void;
   onDelivered: (receivedBy: string, signature: string | null) => void;
   onFailed: (reason: FailureReason) => void;
 }
 
-function NextStop({ delivery, position, arrival, busy, error, onBack, onDelivered, onFailed }: NextStopProps) {
+function NextStop({ delivery, position, arrival, busy, sending, error, onBack, onDelivered, onFailed }: NextStopProps) {
   // Encerrar uma parada não tem volta, por isso um toque só não basta.
   const [closing, setClosing] = useState<'delivered' | 'failed' | null>(null);
   const [receivedBy, setReceivedBy] = useState('');
@@ -255,7 +266,7 @@ function NextStop({ delivery, position, arrival, busy, error, onBack, onDelivere
             <SignaturePad path={signature} onChange={setSignature} />
           </div>
           <ErrorMessage message={error} />
-          <button type="submit" className="primary" disabled={busy}>Confirmar</button>
+          <button type="submit" className="primary" disabled={busy}>{sending ? 'Enviando…' : 'Confirmar'}</button>
           <button type="button" disabled={busy} onClick={back}>Voltar</button>
         </form>
       )}
@@ -270,7 +281,7 @@ function NextStop({ delivery, position, arrival, busy, error, onBack, onDelivere
             </label>
           ))}
           <ErrorMessage message={error} />
-          <button type="submit" className="primary" disabled={busy || !reason}>Confirmar</button>
+          <button type="submit" className="primary" disabled={busy || !reason}>{sending ? 'Enviando…' : 'Confirmar'}</button>
           <button type="button" disabled={busy} onClick={back}>Voltar</button>
         </form>
       )}

@@ -16,6 +16,7 @@ const translations: [RegExp, string][] = [
   [/^A plan with deliveries already in transit cannot be cancelled$/, 'A rota já tem entregas em andamento e não pode ser cancelada.'],
   [/^This delivery was already rescheduled$/, 'Esta entrega já foi reagendada.'],
   [/^Delivery status cannot transition/, 'A situação desta entrega mudou. Atualize a página e tente de novo.'],
+  [/^Route plan status cannot transition/, 'A situação desta rota mudou. Atualize a página e tente de novo.'],
   [/^Delivery details cannot be changed/, 'Esta entrega já está em uma rota e não pode mais ser editada.'],
   [/(was modified by another request|is at version \d+)/, 'Outra pessoa alterou esta entrega. Atualize a página e tente de novo.'],
   [/^The delivery window must start before it ends$/, 'O início da janela precisa ser antes do fim.'],
@@ -29,6 +30,10 @@ const translations: [RegExp, string][] = [
 ];
 
 export function translateMessage(message: string): string {
-  const found = translations.find(([pattern]) => pattern.test(message));
-  return found ? message.replace(found[0], found[1]) : message;
+  for (const [pattern, translation] of translations) {
+    const match = pattern.exec(message);
+    // Troca a frase inteira: o padrão pode cobrir só o começo, e o resto continuaria em inglês.
+    if (match) return translation.replace(/\$(\d)/g, (_, group) => match[Number(group)]);
+  }
+  return message;
 }

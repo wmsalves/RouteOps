@@ -158,3 +158,108 @@ test('o motorista tenta de novo sem conexão e não registra duas vezes', async 
     await expect(street.getByText('Nenhuma rota aberta.')).toBeVisible();
   });
 });
+
+test('com a rede lenta, o motorista não perde o resultado do envio', async ({ setup, open }) => {
+  const [first, second] = [`Espelho ${unique()}`, `Cadeira ${unique()}`];
+  const crew = await setup.crew();
+  const deliveryIds = [await setup.delivery(first), await setup.delivery(second)];
+  const plan = await setup.post('/route-plans', {
+    driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds,
+  });
+  await setup.post(`/route-plans/${plan.id}/start`);
+  const street = await open(phone);
+  await signIn(street, crew.account, 'Minha rota');
+
+  let fail = () => {};
+  const slow = new Promise<void>((resolve) => { fail = resolve; });
+  await street.route('**/api/v1/deliveries/*/deliver', async (route) => { await slow; await route.abort(); }, { times: 1 });
+  await street.getByRole('button', { name: 'Entregue', exact: true }).click();
+  await street.getByLabel('Quem recebeu').fill('Helena Prado');
+  await street.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(street.getByRole('button', { name: 'Enviando…' })).toBeDisabled();
+  await expect(street.getByRole('button', { name: second })).toBeDisabled();
+
+  fail();
+  await expect(street.getByRole('alert')).toHaveText('Sem conexão. Tente de novo.');
+  await expect(street.getByRole('button', { name: 'Confirmar' })).toBeEnabled();
+  await expect(street.getByRole('button', { name: second })).toBeEnabled();
+});
+
+test('iniciar e concluir a rota não dependem da leitura seguinte', async ({ setup, open }) => {
+  const description = `Luminária ${unique()}`;
+  const crew = await setup.crew();
+  await setup.post('/route-plans', {
+    driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds: [await setup.delivery(description)],
+  });
+  const street = await open(phone);
+  await signIn(street, crew.account, 'Minha rota');
+  await expect(street.getByText(description)).toBeVisible();
+  const plans = /\/api\/v1\/route-plans\?/;
+  const start = street.getByRole('button', { name: 'Iniciar rota' });
+
+  await test.step('o botão espera a leitura, e o segundo toque não mostra erro em inglês', async () => {
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => { answer = resolve; });
+    await street.route('**/api/v1/route-plans/*/start', async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort();
+    }, { times: 1 });
+    await street.route(plans, async (route) => { await slow; await route.abort(); }, { times: 1 });
+    const reading = street.waitForRequest(plans);
+    await start.click();
+    await reading;
+    await expect(street.getByRole('button', { name: 'Enviando…' })).toBeDisabled();
+    answer();
+    await expect(street.getByRole('alert')).toHaveText('Sem conexão. Tente de novo.');
+
+    await street.route(plans, (route) => route.abort(), { times: 1 });
+    await start.click();
+    await expect(street.getByRole('alert')).toHaveText('A situação desta rota mudou. Atualize a página e tente de novo.');
+    await start.click();
+    await expect(street.getByRole('button', { name: 'Entregue', exact: true })).toBeVisible();
+    await expect(street.getByRole('alert')).toHaveCount(0);
+  });
+
+  await test.step('a repetição de uma parada também fica toda em português', async () => {
+    const stops = '**/api/v1/route-plans/*/deliveries';
+    await street.route('**/api/v1/deliveries/*/fail', async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort();
+    }, { times: 1 });
+    await street.route(stops, (route) => route.abort(), { times: 2 });
+    await street.getByRole('button', { name: 'Não entregue' }).click();
+    await street.getByRole('radio', { name: 'Entrega recusada' }).check();
+    await street.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(street.getByRole('alert')).toHaveText('Sem conexão. Tente de novo.');
+    await street.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(street.getByRole('alert')).toHaveText('A situação desta entrega mudou. Atualize a página e tente de novo.');
+    await street.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(street.getByRole('status').filter({ hasText: `Não entregue: ${description} (entrega recusada).` })).toBeInViewport();
+  });
+
+  await test.step('a API conclui e a leitura falha: a tela mostra a rota concluída', async () => {
+    await street.route(plans, (route) => route.abort(), { times: 1 });
+    const failed = street.waitForEvent('requestfailed', (request) => plans.test(request.url()));
+    await street.getByRole('button', { name: 'Concluir rota' }).click();
+    await failed;
+    await expect(street.getByText('Nenhuma rota aberta.')).toBeVisible();
+    await expect(street.getByRole('button', { name: 'Concluir rota' })).toHaveCount(0);
+  });
+});
+
+test('a rota iniciada aparece mesmo quando a leitura seguinte falha', async ({ setup, open }) => {
+  const description = `Vitrola ${unique()}`;
+  const crew = await setup.crew();
+  await setup.post('/route-plans', {
+    driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds: [await setup.delivery(description)],
+  });
+  const street = await open(phone);
+  await signIn(street, crew.account, 'Minha rota');
+  await expect(street.getByText(description)).toBeVisible();
+
+  await street.route(/\/api\/v1\/route-plans(\?|\/[^/]+\/deliveries)/, (route) => route.abort());
+  await street.getByRole('button', { name: 'Iniciar rota' }).click();
+  await expect(street.getByRole('button', { name: 'Entregue', exact: true })).toBeVisible();
+  await expect(street.getByRole('button', { name: 'Iniciar rota' })).toHaveCount(0);
+  await expect(street.getByRole('alert')).toHaveCount(0);
+});
