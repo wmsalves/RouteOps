@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { api } from '../api/resources';
 import type { RouteOverview } from '../api/types';
 import { failureReasonLabels, formatKm, formatTime } from '../labels';
-import { deliveredCount, stopMarks, stopState, stopStateLabels } from '../overview';
+import { deliveredCount, formatDelivered, stopMarks, stopState, stopStateLabels } from '../overview';
 import { useAsync } from '../useAsync';
 import { ErrorMessage, LoadError } from './common';
 import { Icon } from './Icon';
@@ -45,7 +45,7 @@ export function RouteDialog({ route, busy, error, onReschedule, onClose }: Route
             <p className="muted">
               {route.vehicleModel} {route.plate}{route.distanceKm !== null && `, ${formatKm(route.distanceKm)}`}
             </p>
-            <p>{deliveredCount(route)} de {route.stops.length} entregues</p>
+            <p>{formatDelivered(deliveredCount(route), route.stops.length)}</p>
           </div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={() => dialog.current?.close()}>
             <Icon name="close" size={22} />

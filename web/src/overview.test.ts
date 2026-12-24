@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, Delivery, RouteOverview, RoutePlan, StopOverview } from './api/types';
 import {
-  describeMark, districtOf, failedToReschedule, formatDelay, isUrgentStop, nextStopIndex, openRoute, placeStops, planMarks, positionOf, routeDelay,
+  describeMark, districtOf, failedToReschedule, formatDelay, formatDelivered, freeTicks, isUrgentStop, layoutRoute, nextStopIndex, openRoute, planMarks, positionOf, routeDelay,
   routePulse, routesByDelay, timedStops, timelineOf,
 } from './overview';
 
@@ -119,7 +119,7 @@ it('para de avisar um insucesso já reagendado', () => {
 });
 
 describe('timelineOf', () => {
-  const day = (now: string | null, ...times: (string | null)[]) => ({ ...overview(route(...times.map((plannedArrival) => stop({ plannedArrival })))), now });
+  const day = (now: string | null, ...times: (string | null)[]) => ({ ...overview(route(...times.map((plannedArrival) => stop({ plannedArrival, status: 'DELIVERED' })))), now });
 
   it('vai da primeira à última hora do dia, com espaço para o nome da última parada', () => {
     expect(timelineOf(day('14:49:00', '08:07:00', '15:00:00'))).toMatchObject({ from: 8 * 60, to: 16 * 60, now: 889, step: 60 });
@@ -143,17 +143,84 @@ describe('timelineOf', () => {
   });
 });
 
-it('afasta as paradas quase no mesmo horário e mede o espaço de cada nome', () => {
-  const close = route(...['09:00:00', '09:00:00', '09:01:00', '10:00:00'].map((plannedArrival) => stop({ plannedArrival })));
-  const placed = placeStops({ from: 8 * 60, to: 12 * 60, ticks: [], step: 60, now: null }, close);
-  expect(placed.map(({ stacked }) => stacked)).toEqual([0, 1, 2, 0]);
-  expect(placed.map(({ room }) => Math.round(room))).toEqual([0, 0, 25, 50]);
+describe('layoutRoute', () => {
+  const desk = { width: 1180, phone: false };
+  const phone = { width: 358, phone: true };
+  const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
+  const every = (count: number, start: number, step: number) =>
+    route(...Array.from({ length: count }, (_, index) => stop({ address: `Bairro ${index}, Contagem`, plannedArrival: clock(start + index * step) })));
+  const day = { from: 8 * 60, to: 18 * 60, ticks: [], step: 60, now: null };
+  /** O que cada parada ocupa na tela. */
+  const boxes = (target: RouteOverview, canvas: typeof desk) => layoutRoute(day, target, canvas).stops.map(({ left, lane, width, flip }) => {
+    const x = (left / 100) * canvas.width;
+    const size = width ?? 16;
+    return { lane, start: flip ? x + 8 - size : x - 8, end: flip ? x + 8 : x - 8 + size };
+  });
+  const covered = (target: RouteOverview, canvas: typeof desk) => {
+    const all = boxes(target, canvas);
+    return all.filter((one, index) => all.some((other, at) => at !== index && one.lane === other.lane && one.start < other.end && other.start < one.end));
+  };
+
+  it('mantém o nome embaixo do marcador quando há espaço', () => {
+    const { crowded, lanes, stops } = layoutRoute(day, every(4, 540, 60), desk);
+    expect({ crowded, lanes }).toEqual({ crowded: false, lanes: 1 });
+    expect(stops.map(({ width }) => Math.round(width!))).toEqual([118, 118, 118, 708]);
+    expect(layoutRoute(day, every(4, 540, 60), phone).stops.every(({ width }) => width === null)).toBe(true);
+  });
+
+  it('dá um lugar a cada parada, com o nome à vista no computador', () => {
+    for (const crowd of [every(10, 540, 1), every(30, 540, 15), every(5, 540, 0)]) {
+      expect(covered(crowd, desk)).toEqual([]);
+      expect(covered(crowd, phone)).toEqual([]);
+      expect(layoutRoute(day, crowd, desk).stops.every(({ width }) => width! >= 100)).toBe(true);
+    }
+  });
+
+  it('no celular, só mostra os nomes quando eles não deixam a linha mais alta', () => {
+    expect(layoutRoute(day, every(10, 540, 1), phone).stops.every(({ width }) => width !== null)).toBe(true);
+    const long = layoutRoute(day, every(30, 540, 15), phone);
+    expect(long.stops.every(({ width }) => width === null)).toBe(true);
+    expect(long.lanes).toBeLessThanOrEqual(3);
+  });
+
+  it('não deixa um nome passar da borda', () => {
+    for (const canvas of [desk, phone]) {
+      expect(boxes(every(6, 1070, 1), canvas).every(({ start, end }) => start >= -8 && end <= canvas.width + 8)).toBe(true);
+    }
+  });
 });
 
-it('só conta outro dia quando a rota passa da meia-noite', () => {
-  const at = (...times: string[]) => timedStops(route(...times.map((plannedArrival) => stop({ plannedArrival })))).map(({ minutes }) => minutes);
-  expect(at('23:55:00', '00:10:00', '00:50:00')).toEqual([1435, 1450, 1490]);
-  expect(at('10:50:00', '10:40:00', '11:00:00')).toEqual([650, 640, 660]);
+it('tira do topo as horas que encostariam na hora de agora', () => {
+  const timeline = { from: 8 * 60, to: 18 * 60, ticks: [8, 9, 10, 11, 12, 13].map((hour) => hour * 60), step: 60, now: 10 * 60 + 50 };
+  const hours = (width: number, phone: boolean) => freeTicks(timeline, { width, phone }).map((tick) => tick / 60);
+  expect(hours(1180, false)).toEqual([8, 9, 10, 12, 13]);
+  expect(hours(358, true)).toEqual([8, 9, 12, 13]);
+  expect(freeTicks({ ...timeline, now: null }, { width: 358, phone: true })).toEqual(timeline.ticks);
+});
+
+describe('timedStops', () => {
+  const at = (now: number | null, ...stops: Partial<StopOverview>[]) => timedStops(route(...stops.map(stop)), now).map(({ minutes }) => minutes);
+  const times = (...clocks: string[]) => clocks.map((plannedArrival) => ({ plannedArrival }));
+
+  it('só conta outro dia quando a rota passa da meia-noite', () => {
+    expect(at(null, ...times('23:55:00', '00:10:00', '00:50:00'))).toEqual([1435, 1450, 1490]);
+    expect(at(null, ...times('10:50:00', '10:40:00', '11:00:00'))).toEqual([650, 640, 660]);
+  });
+
+  it('põe depois da meia-noite a rota que só começa no outro dia', () => {
+    expect(at(1430, ...times('00:10:00', '00:50:00'))).toEqual([1450, 1490]);
+  });
+
+  it('mantém de manhã a parada atrasada, a encerrada e a que acabou de passar da hora', () => {
+    expect(at(1430, { plannedArrival: '00:10:00', late: true })).toEqual([10]);
+    expect(at(1430, { plannedArrival: '08:00:00', status: 'DELIVERED' })).toEqual([480]);
+    expect(at(490, ...times('08:00:00'))).toEqual([480]);
+  });
+});
+
+it('concorda com o total de paradas', () => {
+  expect(formatDelivered(1, 5)).toBe('1 de 5 entregues');
+  expect(formatDelivered(1, 1)).toBe('1 de 1 entregue');
 });
 
 it('tira o bairro do endereço', () => {

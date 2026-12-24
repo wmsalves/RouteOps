@@ -43,7 +43,7 @@ strong { font-weight: 600; }
 /* Controles */
 button, input, select { font: inherit; color: inherit; }
 a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
-a:hover { color: var(--accent-dark); }
+a:hover, .notice a, .leaflet-control a { color: var(--accent-dark); }
 input, select {
   width: 100%;
   min-height: 44px;
@@ -185,38 +185,50 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .time-canvas { position: relative; display: block; min-width: 0; border-left: 1px solid var(--line); background: repeating-linear-gradient(90deg, #ebebe8 0 1px, transparent 1px calc(100% / var(--slots, 1))); }
 .time-axis .time-canvas > span { position: absolute; bottom: 0.5rem; padding-left: 0.4rem; }
 .time-axis i { font-style: normal; }
-.time-axis .covered { display: none; }
 .time-axis b { position: absolute; bottom: 0; left: clamp(26px, var(--now), calc(100% - 26px)); padding: 0.15rem 0.5rem; border-radius: 4px 4px 0 0; background: var(--accent); color: #fff; font-weight: 600; transform: translateX(-50%); }
 .time-base, .time-delay { position: absolute; top: 20px; height: 4px; }
 .time-base { background: var(--ink); }
 .finished .time-base { background: #a3a3a0; }
 .time-delay { top: 16px; height: 12px; background: repeating-linear-gradient(135deg, var(--accent) 0 3px, #ffd9c2 3px 7px); }
-/* A largura é o espaço até a próxima parada: quando é pouco, o nome sai, e ele segue na dica e no leitor de tela. */
-.time-stop { position: absolute; z-index: 2; top: 14px; container-type: inline-size; }
-.time-stop > i, .time-legend i { display: grid; place-items: center; width: 16px; height: 16px; border: 3px solid var(--ink); border-radius: 50%; background: #fff; font-style: normal; font-weight: 700; line-height: 1; }
-.time-stop > i { margin-left: calc(-8px + min(var(--stacked), 5) * 6px); }
-.time .done > i, .time-legend i.done { background: var(--ink); }
-.finished .done > i { border-color: #8a8a86; background: #8a8a86; }
-.time .late > i, .time-legend i.late { border-color: var(--accent); border-radius: 3px; }
-.time .failed > i, .time-legend i.failed { border: 0; border-radius: 3px; background: var(--failed); color: #fff; }
-.time .cancelled > i { border-color: #a3a3a0; }
+/* `--lane` é a faixa da parada: quando duas se cobririam, a segunda desce. */
+.time-stop { position: absolute; z-index: 2; top: calc(14px + var(--lane) * 20px); }
+.time-mark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border: 3px solid var(--ink); border-radius: 50%; background: #fff; font-style: normal; font-weight: 700; line-height: 1; }
+.time-stop .time-mark { margin-left: -8px; }
+.time-mark.done { background: var(--ink); }
+.finished .time-mark.done { border-color: #8a8a86; background: #8a8a86; }
+.time-mark.late { border-color: var(--accent); border-radius: 3px; }
+.time-mark.failed { border: 0; border-radius: 3px; background: var(--failed); color: #fff; }
+.time-mark.cancelled { border: 2px dashed #70706d; color: #5c5c5a; }
 .time-label { display: grid; margin: 0.35rem 0 0 -8px; padding-right: 0.8rem; line-height: 1.25; }
 /* O fundo evita que a linha do "agora" corte o nome. */
 .time-label > * { width: fit-content; max-width: 100%; background: var(--row, #fff); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .time-label strong { font-size: 0.87rem; font-weight: 500; }
 .time-row .time-label small { font-size: 0.82rem; }
-@container (max-width: 43px) { .time-label { display: none; } }
+/* Paradas próximas: a linha sobe, e o nome vai para o lado do marcador. */
+.crowded .time-base { top: 6px; }
+.crowded .time-delay { top: 3px; height: 9px; }
+.crowded .time-stop { display: flex; align-items: center; height: 18px; margin-left: -9px; }
+.crowded .time-stop .time-mark { margin: 0 1px; }
+.crowded .time-label { display: flex; flex: 0 1 auto; align-items: baseline; gap: 0.3rem; min-width: 0; margin: 0 0 0 0.25rem; padding: 0 0.3rem 0 0; background: var(--row, #fff); }
+.crowded .time-label small { flex: none; }
+.crowded .time-stop.flip { flex-direction: row-reverse; margin: 0 -9px 0 0; }
+.crowded .flip .time-label { margin: 0 0.25rem 0 0; padding: 0; }
 .time-now { position: absolute; z-index: 1; top: -1px; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); }
-.time-unplaced { position: absolute; top: calc(50% - 0.7rem); left: 0.8rem; color: var(--muted); }
+/* As paradas ficam soltas na tela; este espaço segura a altura delas. */
+.time-row .time-canvas { padding-top: 74px; }
+.time-row.crowded .time-canvas { padding-top: calc(20px + var(--lanes) * 20px); }
+.time-row .time-canvas:not(:has(.time-stop)) { display: grid; align-content: center; padding-top: 0.5rem; }
+.time-untimed { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; padding: 0 0.8rem 0.5rem; color: var(--muted); font-size: 0.87rem; }
+.time-untimed > span { display: flex; align-items: center; gap: 0.35rem; min-width: 0; background: var(--row, #fff); }
 .time-dense .time-row { min-height: 52px; }
-.time-dense .time-base { top: 13px; }
-.time-dense .time-delay { top: 9px; }
-.time-dense .time-stop { top: 7px; }
-.time-dense .time-label { margin-top: 0.15rem; }
-.time-dense .time-label small { display: none; }
+.time-dense .time-row:not(.crowded) .time-base { top: 13px; }
+.time-dense .time-row:not(.crowded) .time-delay { top: 9px; }
+.time-dense .time-row:not(.crowded) .time-stop { top: 7px; }
+.time-dense .time-row:not(.crowded) .time-canvas:has(.time-stop) { padding-top: 48px; }
+.time-dense .time-row:not(.crowded) .time-label { margin-top: 0.15rem; }
+.time-dense .time-row:not(.crowded) .time-label small { display: none; }
 .time-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; padding: 0.6rem var(--side); border-top: 1px solid var(--line); color: var(--muted); font-size: 0.87rem; }
 .time-legend span { display: flex; align-items: center; gap: 0.45rem; }
-.time-legend i { width: 13px; height: 13px; }
 .time-bottom { display: grid; flex: 1; grid-template-columns: 430px minmax(0, 1fr); min-height: 380px; }
 .time-queue { display: flex; flex-direction: column; min-width: 0; padding: 0 var(--side) 0.6rem; border-right: 1px solid var(--line); }
 .time-queue header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.7rem; padding: 0.9rem 0 0.4rem; }
@@ -448,7 +460,6 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
   .driver-side > .card:first-child { margin-top: 0; border-top: 0; }
 }
 @media (max-width: 1180px) {
-  .time-axis .near { display: none; }
   .time-axis, .time-row { grid-template-columns: 170px minmax(0, 1fr); }
   .time-bottom { grid-template-columns: 400px minmax(0, 1fr); }
   .route-details-columns { grid-template-columns: minmax(0, 1fr); }
@@ -469,6 +480,8 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 }
 @media (max-width: 860px) {
   :root { --side: 1rem; }
+  /* Quem avança com Tab não pode parar atrás da barra do pé da tela. */
+  html:has(.app-office) { scroll-padding: 44px 0 calc(76px + env(safe-area-inset-bottom)); }
   .app-office { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .app-office .content { min-height: 0; }
   .app-office .topbar { position: static; flex-direction: row; align-items: center; height: auto; padding: 0.45rem 0.5rem 0.45rem 1rem; border: 0; overflow: visible; }
@@ -509,11 +522,12 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
   .time-row, .time-dense .time-row { min-height: 0; padding-top: 0.65rem; }
   .time-row .time-name { grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.8rem; align-items: baseline; padding: 0; }
   .time-row .time-next { display: block; grid-column: 1; }
-  .time-row .time-failed { grid-column: 2; grid-row: 2; justify-self: end; }
-  .time-row .time-canvas { height: 44px; margin-top: 0.2rem; }
-  .time-dense .time-row .time-canvas { height: 30px; }
-  .time-label { display: none; }
-  .time-unplaced { left: 0; }
+  .time-row .time-name > small:not(.time-next) { justify-self: end; }
+  .time-row .time-failed { grid-column: 2; grid-row: 2; }
+  .time-row .time-canvas { margin-top: 0.2rem; }
+  .time-row:not(.crowded) .time-canvas:has(.time-stop) { padding-top: 44px; }
+  .time-dense .time-row:not(.crowded) .time-canvas:has(.time-stop) { padding-top: 30px; }
+  .time-untimed { padding-inline: 0; }
 
   .route-dialog-columns { grid-template-columns: minmax(0, 1fr); }
   .route-dialog .route-map { height: 280px; }
@@ -551,6 +565,18 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
   .driver-route > header { flex-wrap: wrap; }
   .driver-route > header h2 { flex-basis: 60%; }
   .next-stop-actions { grid-template-columns: minmax(0, 1fr); }
+}
+/* O alto contraste do sistema apaga os fundos, e é por eles que se sabe o que já foi feito e onde está o atraso. */
+@media (forced-colors: active) {
+  .time-mark, .time-base, .time-delay, .time-now, .track-fill, .stop-segments span { forced-color-adjust: none; }
+  .time-mark, .time-mark.done, .finished .time-mark.done, .time-mark.late, .time-mark.cancelled { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .time-mark.done, .finished .time-mark.done, .time-base, .finished .time-base, .track-fill, .stop-segments .segment-done { background: CanvasText; }
+  .time-mark.failed { background: CanvasText; color: Canvas; }
+  .time-delay { background: repeating-linear-gradient(135deg, Highlight 0 3px, Canvas 3px 7px); }
+  .time-now { background: Highlight; }
+  .stop-segments span { border: 1px solid CanvasText; background: Canvas; }
+  .stop-segments .segment-failed { background: repeating-linear-gradient(135deg, CanvasText 0 2px, Canvas 2px 5px); }
+  .stop-segments .segment-late { background: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

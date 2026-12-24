@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useState, type CSSProperties, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { DailyOverview, Delivery, RouteOverview } from '../api/types';
@@ -6,8 +6,8 @@ import { LoadError, useAction } from '../components/common';
 import { RouteDialog } from '../components/RouteDialog';
 import { formatLongDate, formatTime } from '../labels';
 import {
-  deliveredCount, districtOf, failedToReschedule, formatDelay, nextStopIndex, pendingCount, placeStops, positionOf, routeDelay, routePulse, routePulseLabels,
-  routesByDelay, stopState, stopStateLabels, timelineOf, type Timeline,
+  deliveredCount, districtOf, failedToReschedule, formatDelay, formatDelivered, freeTicks, layoutRoute, nextStopIndex, pendingCount, positionOf,
+  routeDelay, routePulse, routePulseLabels, routesByDelay, stopState, stopStateLabels, timelineOf, type Canvas, type StopState, type Timeline,
 } from '../overview';
 import { compareUrgency } from '../rules';
 import { useAsync, useInterval } from '../useAsync';
@@ -44,7 +44,8 @@ export function DashboardPage() {
         {hasRoutes && <p className="time-sum">{summaryOf(day)}</p>}
         {hasRoutes && <Link className="button primary plan-link" to="/planejar">Planejar rota</Link>}
       </header>
-      <LoadError loads={[overview]} />
+      {/* Sem internet, as duas leituras falham juntas: um aviso só tenta as duas de novo. */}
+      <LoadError loads={overview.error ? [overview, waiting] : []} />
       {!day && overview.loading && <div className="card skeleton" aria-label="Carregando o painel" role="status" />}
       {day && (
         <>
@@ -55,7 +56,7 @@ export function DashboardPage() {
             </section>
           )}
           <div className="time-bottom">
-            <Queue day={day} deliveries={waiting.data} error={waiting.error} reload={waiting.reload} />
+            <Queue day={day} deliveries={waiting.data} error={overview.error ? null : waiting.error} reload={waiting.reload} />
             <section className="time-map" aria-label="Mapa de hoje">
               <Suspense fallback={<div className="route-map day-map" />}><DayMap routes={day.routes} onOpen={setOpenPlanId} /></Suspense>
             </section>
@@ -72,54 +73,63 @@ export function DashboardPage() {
 
 function summaryOf({ routes }: DailyOverview): string {
   const sum = (count: (route: RouteOverview) => number) => routes.reduce((total, route) => total + count(route), 0);
-  const delivered = sum(deliveredCount);
-  return `${delivered} de ${sum((route) => route.stops.length)} ${delivered === 1 ? 'entregue' : 'entregues'}, ${sum(pendingCount)} por fazer`;
+  return `${formatDelivered(sum(deliveredCount), sum((route) => route.stops.length))}, ${sum(pendingCount)} por fazer`;
 }
 
 const percent = (value: number) => `${value}%`;
 
+/** Mede a linha do tempo, para saber quais paradas se cobririam. */
+function useCanvas() {
+  const [canvas, setCanvas] = useState<Canvas>({ width: 1000, phone: false });
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const measure = () => setCanvas({ width: element.clientWidth, phone: window.matchMedia('(max-width: 860px)').matches });
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(element);
+    return () => resize.disconnect();
+  }, []);
+  return { canvas, ref };
+}
+
 function DayTimeline({ day, onOpen }: { day: DailyOverview; onOpen: (planId: string) => void }) {
   const timeline = timelineOf(day);
+  const { canvas, ref } = useCanvas();
+  const cancelled = day.routes.some((route) => route.stops.some((stop) => stop.status === 'CANCELLED'));
   return (
     <section className={`time${day.routes.length > ROOMY_ROUTES ? ' time-dense' : ''}`} aria-label="Rotas ao longo do dia"
              style={timeline ? { '--slots': (timeline.to - timeline.from) / timeline.step } as CSSProperties : undefined}>
-      {timeline && <Hours timeline={timeline} />}
+      {timeline && <Hours timeline={timeline} canvas={canvas} canvasRef={ref} />}
       {routesByDelay(day).map((route) => (
-        <RouteRow key={route.planId} route={route} now={day.now} timeline={timeline} onOpen={() => onOpen(route.planId)} />
+        <RouteRow key={route.planId} route={route} now={day.now} timeline={timeline} canvas={canvas} onOpen={() => onOpen(route.planId)} />
       ))}
-      {timeline && (
-        <p className="time-legend">
-          <span><i className="done" />Entregue</span>
-          <span><i className="planned" />Por fazer</span>
-          <span><i className="late" />Atrasada</span>
-          <span><i className="failed">×</i>Não entregue</span>
-        </p>
-      )}
+      <p className="time-legend">
+        <span><Mark state="done" />Entregue</span>
+        <span><Mark state="planned" />Por fazer</span>
+        <span><Mark state="late" />Atrasada</span>
+        <span><Mark state="failed" />Não entregue</span>
+        {cancelled && <span><Mark state="cancelled" />Cancelada</span>}
+      </p>
     </section>
   );
 }
 
-const pad = (value: number) => String(value).padStart(2, '0');
-
-/** A hora de agora cobriria as horas vizinhas: `covered` some sempre, e `near` só quando a tela é estreita. */
-function hourClass(timeline: Timeline, tick: number): string | undefined {
-  if (timeline.now === null) return undefined;
-  const distance = positionOf(timeline, timeline.now) - positionOf(timeline, tick);
-  if (distance > -1.9 && distance < 6.5) return 'covered';
-  return distance > -6 && distance < 13 ? 'near' : undefined;
+/** A forma muda junto com a cor, para ela não ser a única pista. */
+function Mark({ state }: { state: StopState }) {
+  return <i className={`time-mark ${state}`} aria-hidden="true">{state === 'failed' ? '×' : state === 'cancelled' && '–'}</i>;
 }
 
+const pad = (value: number) => String(value).padStart(2, '0');
+
 /** Só para ver: cada linha já diz o horário das paradas ao leitor de tela. */
-function Hours({ timeline }: { timeline: Timeline }) {
-  const { now, ticks } = timeline;
+function Hours({ timeline, canvas, canvasRef }: { timeline: Timeline; canvas: Canvas; canvasRef: Ref<HTMLDivElement> }) {
+  const { now } = timeline;
   return (
     <div className="time-axis" aria-hidden="true">
       <span className="time-name">Motorista</span>
-      <div className="time-canvas">
-        {ticks.map((tick) => (
-          <span key={tick} className={hourClass(timeline, tick)} style={{ left: percent(positionOf(timeline, tick)) }}>
-            {pad((tick / 60) % 24)}<i>:00</i>
-          </span>
+      <div className="time-canvas" ref={canvasRef}>
+        {freeTicks(timeline, canvas).map((tick) => (
+          <span key={tick} style={{ left: percent(positionOf(timeline, tick)) }}>{pad((tick / 60) % 24)}<i>:00</i></span>
         ))}
         {now !== null && (
           <b style={{ '--now': percent(positionOf(timeline, now)) } as CSSProperties}>{pad(Math.floor(now / 60))}:{pad(now % 60)}</b>
@@ -129,44 +139,58 @@ function Hours({ timeline }: { timeline: Timeline }) {
   );
 }
 
-function RouteRow({ route, now, timeline, onOpen }: {
-  route: RouteOverview; now: string | null; timeline: Timeline | null; onOpen: () => void;
+function RouteRow({ route, now, timeline, canvas, onOpen }: {
+  route: RouteOverview; now: string | null; timeline: Timeline | null; canvas: Canvas; onOpen: () => void;
 }) {
   const pulse = routePulse(route);
   const delay = routeDelay(route, now);
   const failed = failedToReschedule(route);
   const next = route.stops[nextStopIndex(route)];
-  const placed = timeline ? placeStops(timeline, route) : [];
+  const { stops: placed, lanes, crowded } = timeline ? layoutRoute(timeline, route, canvas) : { stops: [], lanes: 0, crowded: false };
+  const untimed = route.stops.filter((stop) => !stop.plannedArrival);
   const late = placed.find(({ stop }) => stopState(stop) === 'late');
   return (
-    <button type="button" className={`time-row ${pulse}`} onClick={onOpen}>
+    <button type="button" className={`time-row ${pulse}${crowded ? ' crowded' : ''}`} onClick={onOpen}>
       <span className="time-name">
         <strong title={route.driverName}>{route.driverName}</strong>
         <small className={pulse === 'late' ? 'time-late' : undefined}>{delay ? `${formatDelay(delay)} de atraso` : routePulseLabels[pulse]}</small>
         {failed > 0 && <small className="time-failed">{failed} para reagendar</small>}
         <small className="time-next">
           {next ? `Próxima: ${districtOf(next.address)}${next.plannedArrival ? `, ${formatTime(next.plannedArrival)}` : ''}`
-            : `${deliveredCount(route)} de ${route.stops.length} entregues`}
+            : formatDelivered(deliveredCount(route), route.stops.length)}
         </small>
       </span>
-      <span className="time-canvas">
-        {placed.length === 0 && <span className="time-unplaced">Sem horários previstos</span>}
+      <span className="time-canvas" style={{ '--lanes': lanes } as CSSProperties}>
         {placed.length > 1 && <span className="time-base" style={{ left: percent(placed[0].left), right: percent(100 - placed[placed.length - 1].left) }} />}
         {timeline?.now != null && late && delay && (
           <span className="time-delay" style={{ left: percent(late.left), right: percent(100 - positionOf(timeline, timeline.now)) }} />
         )}
-        {placed.map(({ stop, left, room, stacked }) => {
+        {placed.map(({ stop, left, lane, width, flip }) => {
           const state = stopState(stop);
           const arrival = formatTime(stop.plannedArrival!);
+          const side: CSSProperties = flip ? { right: percent(100 - left) } : { left: percent(left) };
           return (
-            <span key={stop.deliveryId} className={`time-stop ${state}`} title={`${stop.description}, ${stop.address}, ${arrival}. ${stopStateLabels[state]}`}
-                  style={{ left: percent(left), width: percent(room), '--stacked': stacked } as CSSProperties}>
-              <i aria-hidden="true">{state === 'failed' && '×'}</i>
-              <span className="time-label" aria-hidden="true"><strong>{districtOf(stop.address)}</strong><small>{arrival}</small></span>
+            <span key={stop.deliveryId} className={`time-stop${flip ? ' flip' : ''}`} title={`${stop.description}, ${stop.address}, ${arrival}. ${stopStateLabels[state]}`}
+                  style={{ ...side, width: width ?? undefined, '--lane': lane } as CSSProperties}>
+              <Mark state={state} />
+              {width !== null && <span className="time-label" aria-hidden="true"><strong>{districtOf(stop.address)}</strong><small>{arrival}</small></span>}
               <span className="visually-hidden">{`. ${districtOf(stop.address)}, ${arrival}, ${stopStateLabels[state]}`}</span>
             </span>
           );
         })}
+        {untimed.length > 0 && (
+          <span className="time-untimed">
+            <span>Sem horário previsto:</span>
+            {untimed.map((stop) => {
+              const state = stopState(stop);
+              return (
+                <span key={stop.deliveryId} title={`${stop.description}, ${stop.address}. ${stopStateLabels[state]}`}>
+                  <Mark state={state} />{districtOf(stop.address)}<span className="visually-hidden">{`, ${stopStateLabels[state]}. `}</span>
+                </span>
+              );
+            })}
+          </span>
+        )}
         {timeline?.now != null && <span className="time-now" style={{ left: percent(positionOf(timeline, timeline.now)) }} />}
       </span>
     </button>
