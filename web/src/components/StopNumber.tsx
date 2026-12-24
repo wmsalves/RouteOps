@@ -20,12 +20,14 @@ export function LatePill() {
   return <span className="pill pill-late"><Icon name="late" size={14} />{stopStateLabels.late}</span>;
 }
 
-export function StopPills({ mark }: { mark?: StopMark }) {
+/** Atrasada, a parada urgente troca o amarelo do número pela cor do atraso: a etiqueta mantém o aviso. */
+export function StopPills({ mark, urgent = false }: { mark?: StopMark; urgent?: boolean }) {
   const late = mark?.state === 'late';
-  if (!mark || (!late && !mark.next)) return null;
+  if (!mark || (!late && !mark.next && !urgent)) return null;
   return (
     <span className="stop-pills">
       {mark.next && <span className="pill pill-next"><Icon name="navigate" size={14} />Próxima</span>}
+      {urgent && <span className="tag-urgent">Urgente</span>}
       {late && <LatePill />}
     </span>
   );

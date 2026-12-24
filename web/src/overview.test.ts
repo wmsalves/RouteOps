@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, Delivery, RouteOverview, RoutePlan, StopOverview } from './api/types';
-import { alertsOf, describeMark, formatDelay, nextStopIndex, noArrivalsMessage, openRoute, planMarks, routePulse, upcomingArrivals } from './overview';
+import { alertsOf, describeMark, formatDelay, isUrgentStop, nextStopIndex, noArrivalsMessage, openRoute, planMarks, routePulse, upcomingArrivals } from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -74,6 +74,14 @@ describe('planMarks', () => {
   it('descreve a situação em texto', () => {
     expect(describeMark({ state: 'late', next: true })).toBe('Próxima parada, atrasada');
     expect(describeMark({ state: 'done', next: false })).toBe('Entregue');
+    expect(describeMark({ state: 'late', next: false }, true)).toBe('Atrasada, urgente');
+  });
+
+  it('só trata como urgente a parada que ainda está aberta', () => {
+    expect(isUrgentStop('HIGH', { state: 'late', next: false })).toBe(true);
+    expect(isUrgentStop('HIGH')).toBe(true);
+    expect(isUrgentStop('HIGH', { state: 'done', next: false })).toBe(false);
+    expect(isUrgentStop('NORMAL', { state: 'late', next: false })).toBe(false);
   });
 });
 

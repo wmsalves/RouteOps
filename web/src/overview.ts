@@ -13,6 +13,8 @@ export const stopStateLabels: Record<StopState, string> = {
   cancelled: 'Cancelada',
 };
 
+const OPEN_STATES: StopState[] = ['transit', 'late', 'planned'];
+
 type StopProgress = Pick<StopOverview, 'deliveryId' | 'status' | 'late'>;
 
 export function stopState(stop: Pick<StopProgress, 'status' | 'late'>): StopState {
@@ -47,8 +49,14 @@ export function planMarks(plan: RoutePlan, deliveries: Delivery[], chosenId?: st
   })), chosenId);
 }
 
-export function describeMark({ state, next }: StopMark): string {
-  return next ? `Próxima parada, ${stopStateLabels[state].toLowerCase()}` : stopStateLabels[state];
+/** Encerrada a parada, a urgência dela não importa mais. */
+export function isUrgentStop(priority: Delivery['priority'], mark?: StopMark): boolean {
+  return priority === 'HIGH' && (!mark || OPEN_STATES.includes(mark.state));
+}
+
+export function describeMark({ state, next }: StopMark, urgent = false): string {
+  const situation = next ? `Próxima parada, ${stopStateLabels[state].toLowerCase()}` : stopStateLabels[state];
+  return urgent ? `${situation}, urgente` : situation;
 }
 
 export function minutesOf(time: string): number {
@@ -99,7 +107,7 @@ export function noArrivalsMessage(overview: DailyOverview): string {
 }
 
 function isPending(stop: Pick<StopProgress, 'status' | 'late'>): boolean {
-  return ['transit', 'late', 'planned'].includes(stopState(stop));
+  return OPEN_STATES.includes(stopState(stop));
 }
 
 export function pendingCount(route: RouteOverview): number {

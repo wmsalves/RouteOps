@@ -6,10 +6,10 @@ import { ErrorMessage, Field, StatusBadge, useAction } from '../components/commo
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { SignaturePad } from '../components/Signature';
-import { LatePill, StopNumber } from '../components/StopNumber';
+import { LatePill, StopNumber, StopPills } from '../components/StopNumber';
 import { closedStopNotice, describeDriverError, DRIVER_TIMEOUT_MS, type StopAttempt } from '../driver';
 import { deliveryStatusLabels, failureReasonLabels, formatDate, formatKg, formatKm, formatLongDate, formatTime, routePlanStatusLabels } from '../labels';
-import { planMarks, type StopMark, type StopMarks } from '../overview';
+import { isUrgentStop, planMarks, type StopMark, type StopMarks } from '../overview';
 import { currentPlan, isFinished } from '../rules';
 import { useAsync, useInterval } from '../useAsync';
 
@@ -172,7 +172,7 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
                 <StopNumber position={position} mark={marks[delivery.id]} urgent={delivery.priority === 'HIGH'} />
                 <span className="row-text">
                   <strong>{delivery.description}</strong><span className="muted small">{delivery.deliveryAddress}</span>
-                  {marks[delivery.id].state === 'late' && <LatePill />}
+                  <StopPills mark={marks[delivery.id]} urgent={isUrgentStop(delivery.priority, marks[delivery.id])} />
                 </span>
                 {arrival && <strong>{formatTime(arrival)}</strong>}
               </>

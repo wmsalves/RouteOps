@@ -2,7 +2,7 @@ import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/resources';
 import type { RouteOverview, RoutePath } from '../api/types';
-import { describeMark, nextStopIndex, routePulse, routePulseLabels, stopMarks, type RoutePulse } from '../overview';
+import { describeMark, isUrgentStop, nextStopIndex, routePulse, routePulseLabels, stopMarks, type RoutePulse } from '../overview';
 import { routeLine } from '../rules';
 import { useAsync } from '../useAsync';
 import { depotMarker, streetTiles, textContent } from './streets';
@@ -97,10 +97,11 @@ export default function DayMap({ routes, onOpen }: DayMapProps) {
       const marks = stopMarks(route.status, route.stops);
       const next = nextStopIndex(route);
       deliveries.forEach((delivery, index) => {
+        const mark = marks[delivery.id];
         const done = route.stops.find((stop) => stop.deliveryId === delivery.id)?.status === 'DELIVERED';
         L.circleMarker([delivery.deliveryLatitude, delivery.deliveryLongitude], {
           radius: 5, color: done ? '#fff' : color, weight: 2, fillColor: done ? color : '#fff', fillOpacity: 1,
-        }).bindTooltip(textContent(`${index + 1}. ${delivery.description}. ${describeMark(marks[delivery.id])}`)).addTo(group);
+        }).bindTooltip(textContent(`${index + 1}. ${delivery.description}. ${describeMark(mark, isUrgentStop(delivery.priority, mark))}`)).addTo(group);
       });
       const target = deliveries.find((delivery) => delivery.id === route.stops[next]?.deliveryId);
       if (!target) continue;

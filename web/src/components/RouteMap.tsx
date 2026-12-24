@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import type { Delivery, Depot, RoutePath } from '../api/types';
-import { describeMark, type StopMark, type StopMarks } from '../overview';
+import { describeMark, isUrgentStop, type StopMark, type StopMarks } from '../overview';
 import { routeLine } from '../rules';
 import { depotMarker, streetTiles, textContent } from './streets';
 
@@ -106,8 +106,9 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
 
     const draw = (delivery: Delivery, position: number | null) => {
       const mark = marks[delivery.id];
+      const urgent = isUrgentStop(delivery.priority, mark);
       const label = `${position === null ? '' : `${position}. `}${delivery.description}, ${delivery.deliveryAddress}`
-        + (mark ? `. ${describeMark(mark)}` : '');
+        + (mark ? `. ${describeMark(mark, urgent)}` : urgent ? '. Urgente' : '');
       const interactive = Boolean(toggle.current);
       L.marker([delivery.deliveryLatitude, delivery.deliveryLongitude], {
         icon: stopIcon(position, delivery.priority === 'HIGH', mark),

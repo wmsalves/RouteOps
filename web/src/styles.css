@@ -173,6 +173,7 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .pill-late, .card > header .pill-late { background: #ffe7cf; color: #8a3a00; }
 .pill-next { background: var(--text); color: #fff; }
 .stop-pills { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.25rem; }
+.stop-pills .tag-urgent { display: inline-flex; align-items: center; border-radius: 10px; }
 .row-text > .pill { margin-top: 0.25rem; }
 
 .operation { display: flex; flex-direction: column; }

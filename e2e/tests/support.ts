@@ -50,10 +50,10 @@ export class Setup {
     return { account, driverId: driver.id, name, vehicleId: vehicle.id, plate: plate.toUpperCase() };
   }
 
-  async delivery(description: string): Promise<string> {
+  async delivery(description: string, priority: 'NORMAL' | 'HIGH' = 'NORMAL'): Promise<string> {
     return (await this.post('/deliveries', {
       description, deliveryAddress: 'Praça Sete de Setembro, Belo Horizonte', deliveryLatitude: -19.9191, deliveryLongitude: -43.9386,
-      priority: 'NORMAL', weightKg: 12, windowStart: '08:00', windowEnd: '18:00',
+      priority, weightKg: 12, windowStart: '08:00', windowEnd: '18:00',
     })).id;
   }
 }

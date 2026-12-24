@@ -11,7 +11,7 @@ import { RouteSource } from '../components/RouteSource';
 import { LatePill, StopNumber, StopPills } from '../components/StopNumber';
 import { VehicleImage } from '../components/VehicleImage';
 import { formatClock, deliveryStatusLabels, failureReasonLabels, formatDay, formatKm, formatTime, routePlanStatusLabels } from '../labels';
-import { planMarks, type StopMark } from '../overview';
+import { isUrgentStop, planMarks, type StopMark } from '../overview';
 import { groupPlans, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
 import { useAsync, useInterval } from '../useAsync';
 
@@ -132,6 +132,8 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
   async function update(operation: () => Promise<unknown>) {
     await action.run(operation);
     await deliveries.reload();
+    // O selo de atraso da lista vem da rota, e pode ter saído com esta parada.
+    await onChanged();
   }
 
   return (
@@ -217,7 +219,7 @@ function PlanStop({ delivery, arrival, position, mark, busy, showStatus, closabl
           <strong>{delivery.description}</strong>
           <span className="muted small">{delivery.deliveryAddress}</span>
           {note && <span className="muted small">{note}</span>}
-          <StopPills mark={mark} />
+          <StopPills mark={mark} urgent={isUrgentStop(delivery.priority, mark)} />
         </span>
         {closable ? (
           <button type="button" aria-expanded={closing} aria-label={`Registrar o resultado de ${delivery.description}`}
