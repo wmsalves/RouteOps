@@ -173,7 +173,7 @@ export function PlanningPage() {
       {reference.data && (
         <div className="planning">
           {step === 1 && (
-            <Card icon="deliveries" title="Quais entregas?" className="planning-step"
+            <Card title="Quais entregas?" className="planning-step"
                   aside={<span className="pill">{stops.length} de {queue.length}</span>}>
               {queue.length === 0 && (
                 <p className="block">Todas as entregas já têm rota. <Link to="/entregas">Cadastrar entrega</Link></p>
@@ -206,7 +206,7 @@ export function PlanningPage() {
           )}
 
           {step === 2 && (
-            <Card icon="plan" title="Em que ordem?" className="planning-step"
+            <Card title="Em que ordem?" className="planning-step"
                   aside={estimate.data && <span className="pill">{formatKm(estimate.data.distanceKm)}</span>}>
               {suggestion && (
                 <div className="notice" role="status">
@@ -248,7 +248,7 @@ export function PlanningPage() {
           )}
 
           {step === 3 && (
-            <Card icon="vehicles" title="Quem leva?" className="planning-step" aside={<span className="pill">{formatKg(loadKg)}</span>}>
+            <Card title="Quem leva?" className="planning-step" aside={<span className="pill">{formatKg(loadKg)}</span>}>
               <div className="planning-list">
                 <Field label="Data da rota">
                   <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -293,7 +293,7 @@ function DriverChoice({ drivers, busy, chosen, onChoose }: {
   drivers: Driver[]; busy: Set<string>; chosen: string; onChoose: (id: string) => void;
 }) {
   return (
-    <fieldset className="drivers">
+    <fieldset>
       <legend>Motorista</legend>
       {drivers.length === 0 && <p className="block">Nenhum motorista cadastrado. <Link to="/motoristas">Cadastrar</Link></p>}
       {drivers.map((driver) => (

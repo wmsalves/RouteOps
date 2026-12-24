@@ -5,7 +5,6 @@ import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, Field, useAction } from '../components/common';
 import { RowText } from '../components/Card';
 import { Icon, Logo } from '../components/Icon';
-import { VehicleImage } from '../components/VehicleImage';
 
 export function LoginPage() {
   const { demo } = useAuth();
@@ -26,20 +25,19 @@ function DemoLogin() {
   return (
     <section className="card" aria-labelledby="demo-title">
       <div className="block login-intro">
-        <VehicleImage model="" />
         <Logo />
         <h1 id="demo-title">Um dia de entregas em Belo Horizonte</h1>
         <p className="muted">Escolha por onde começar. Não é preciso criar conta.</p>
       </div>
       <button className="row" type="button" disabled={busy} onClick={() => void run(() => loginToDemo('OPERATOR'))}>
-        <RowText icon="routes" title="Entrar como operador">Planeje rotas e acompanhe o dia no mapa</RowText><Icon name="next" />
+        <RowText title="Entrar como operador">Planeje rotas e acompanhe o dia no mapa</RowText><Icon name="next" />
       </button>
       <button className="row" type="button" disabled={busy} onClick={() => void run(() => loginToDemo('DRIVER'))}>
-        <RowText icon="vehicles" title="Entrar como motorista">Faça as entregas da rota, uma por vez</RowText><Icon name="next" />
+        <RowText title="Entrar como motorista">Faça as entregas da rota, uma por vez</RowText><Icon name="next" />
       </button>
       <button className="row" type="button" disabled={busy}
               onClick={() => void run(async () => navigate(`/rastreio/${(await api.demoTracking()).code}`))}>
-        <RowText icon="deliveries" title="Acompanhar uma entrega">Veja o que o destinatário vê, sem login</RowText><Icon name="next" />
+        <RowText title="Acompanhar uma entrega">Veja o que o destinatário vê, sem login</RowText><Icon name="next" />
       </button>
       <ErrorMessage message={error} />
       <p className="muted small">
@@ -66,7 +64,6 @@ function PasswordLogin() {
   return (
     <form className="card" onSubmit={submit}>
       <div className="block login-intro">
-        <VehicleImage model="" />
         <h1><Logo /></h1>
         <p className="muted">Entre para gerenciar entregas e rotas.</p>
       </div>

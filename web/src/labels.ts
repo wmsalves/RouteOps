@@ -35,12 +35,6 @@ export const roleLabels: Record<Role, string> = {
   DRIVER: 'Motorista',
 };
 
-/** Primeira letra do primeiro e do último nome. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/);
-  return [words[0], words.length > 1 ? words[words.length - 1] : ''].map((word) => word.charAt(0).toUpperCase()).join('');
-}
-
 export function formatKm(distanceKm: number): string {
   return `${distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`;
 }

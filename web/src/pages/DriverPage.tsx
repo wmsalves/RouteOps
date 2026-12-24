@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, FailureReason, RoutePlan } from '../api/types';
-import { Card, ProgressTrack, RowText } from '../components/Card';
+import { Card, RowText } from '../components/Card';
 import { ErrorMessage, Field, LoadError, StatusBadge, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
@@ -59,16 +59,16 @@ export function DriverPage() {
       {outdated && plans.error && <LoadError loads={[{ error: 'Não deu para atualizar a rota.', reload: plans.reload }]} />}
       {/* Concluída a rota, só a leitura seguinte diz se há outra. */}
       {plans.data && !current && !plans.loading && !plans.error && (
-        <Card icon="routes" title="Minha rota">
+        <Card title="Minha rota">
           <p className="block">Nenhuma rota aberta. Quando a operação planejar a próxima, ela aparece aqui.</p>
         </Card>
       )}
       {current && <CurrentRoute key={current.id} plan={current} onChange={(change) => changePlan(current.id, change)} />}
       {others.length > 0 && (
-        <Card icon="waiting" title="Outras rotas">
+        <Card title="Outras rotas">
           {others.map((plan) => (
             <div key={plan.id} className="row">
-              <RowText icon="routes" title={formatDate(plan.plannedDate)}>
+              <RowText title={formatDate(plan.plannedDate)}>
                 {plan.stops.length} paradas{plan.distanceKm !== null && `, ${formatKm(plan.distanceKm)}`}
               </RowText>
               <StatusBadge status={plan.status} label={routePlanStatusLabels[plan.status]} />
@@ -128,79 +128,88 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
 
   return (
     <>
-      {notice && <p className="notice" role="status">{notice}</p>}
-      <Card icon="vehicles" title="Minha rota" aside={<span className="pill">{formatLongDate(plan.plannedDate)}</span>}>
-        <div className="block">
-          <div className="line">
-            <h3>{closed.length} de {plan.stops.length} paradas encerradas</h3>
-            {plan.distanceKm !== null && <span className="muted small">{formatKm(plan.distanceKm)}</span>}
-          </div>
-          <ProgressTrack done={closed.length} total={plan.stops.length} />
-        </div>
-        <button type="button" className="driver-map-toggle" aria-expanded={showMap} disabled={!deliveries.data}
-                onClick={() => setShowMap(!showMap)}>
-          <Icon name="routes" />{showMap ? 'Ocultar mapa' : 'Ver mapa da rota'}
-        </button>
-        {showMap && deliveries.data && <RouteOnMap planId={plan.id} stops={deliveries.data} marks={marks} />}
-      </Card>
-
-      {!deliveries.data && <LoadError loads={[deliveries]} />}
-
-      {!started && (
-        <PlanAction label="Iniciar rota" run={() => onChange('start')} />
-      )}
-      {started && next && (
-        <NextStop key={next.delivery.id} {...next} mark={marks[next.delivery.id]} busy={stopAction.busy}
-                  sending={stopAction.busy && attempt?.deliveryId === next.delivery.id}
-                  error={attempt?.deliveryId === next.delivery.id ? stopAction.error : null} onBack={() => setAttempt(null)}
-                  onDelivered={(receivedBy, signature) => void closeStop({ deliveryId: next.delivery.id, status: 'DELIVERED' },
-                    () => api.deliverDelivery(next.delivery.id, receivedBy, signature, DRIVER_TIMEOUT_MS))}
-                  onFailed={(reason) => void closeStop({ deliveryId: next.delivery.id, status: 'FAILED', reason },
-                    () => api.failDelivery(next.delivery.id, reason, DRIVER_TIMEOUT_MS))} />
-      )}
-      {started && deliveries.data && !next && (
-        <Card icon="done" title="Todas as paradas encerradas">
-          <p className="block">Conclua a rota para avisar a operação e liberar o veículo.</p>
-          <PlanAction label="Concluir rota" run={() => onChange('complete')} />
-        </Card>
-      )}
-
-      {later.length > 0 && (
-        <Card icon="late" title={started ? 'Depois' : 'Paradas'}>
-          {later.map(({ delivery, position, arrival }) => {
-            const content = (
-              <>
-                <StopNumber position={position} mark={marks[delivery.id]} urgent={delivery.priority === 'HIGH'} />
-                <span className="row-text">
-                  <strong>{delivery.description}</strong><span className="muted small">{delivery.deliveryAddress}</span>
-                  <StopPills mark={marks[delivery.id]} urgent={isUrgentStop(delivery.priority, marks[delivery.id])} />
-                </span>
-                {arrival && <strong>{formatTime(arrival)}</strong>}
-              </>
-            );
-            return started ? (
-              // Trocar de parada durante o envio esconderia o resultado dele.
-              <button key={delivery.id} type="button" className="row" title="Atender esta parada agora" disabled={stopAction.busy}
-                      onClick={() => choose(delivery.id)}>
-                {content}
-              </button>
-            ) : <div key={delivery.id} className="row">{content}</div>;
-          })}
-        </Card>
-      )}
-      {closed.length > 0 && (
-        <Card icon="done" title="Encerradas">
-          {closed.map(({ delivery }) => (
-            <div key={delivery.id} className="row">
-              <RowText icon={delivery.status === 'DELIVERED' ? 'done' : 'failed'} title={delivery.description}>
-                {delivery.failureReason ? failureReasonLabels[delivery.failureReason]
-                  : delivery.proof ? `Recebida por ${delivery.proof.receivedBy}` : delivery.deliveryAddress}
-              </RowText>
-              <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
+      <div className="driver-main">
+        {notice && <p className="notice" role="status">{notice}</p>}
+        <Card title="Minha rota" className="driver-route" aside={<span className="pill">{formatLongDate(plan.plannedDate)}</span>}>
+          <div className="block">
+            <div className="line">
+              <h3>{closed.length} de {plan.stops.length} paradas encerradas</h3>
+              {plan.distanceKm !== null && <span className="muted small">{formatKm(plan.distanceKm)}</span>}
             </div>
-          ))}
+            {/* Um trecho por parada, na ordem da rota. A lista abaixo diz o mesmo em texto. */}
+            <div className="stop-segments" aria-hidden="true">
+              {plan.stops.map(({ deliveryId }) => {
+                const mark = marks[deliveryId];
+                return <span key={deliveryId} className={mark && `segment-${mark.state}${mark.next ? ' segment-next' : ''}`} />;
+              })}
+            </div>
+          </div>
+          <button type="button" className="driver-map-toggle" aria-expanded={showMap} disabled={!deliveries.data}
+                  onClick={() => setShowMap(!showMap)}>
+            {showMap ? 'Ocultar mapa' : 'Ver mapa da rota'}
+          </button>
+          {showMap && deliveries.data && <RouteOnMap planId={plan.id} stops={deliveries.data} marks={marks} />}
         </Card>
-      )}
+
+        {!deliveries.data && <LoadError loads={[deliveries]} />}
+
+        {!started && (
+          <PlanAction label="Iniciar rota" run={() => onChange('start')} />
+        )}
+        {started && next && (
+          <NextStop key={next.delivery.id} {...next} mark={marks[next.delivery.id]} busy={stopAction.busy}
+                    sending={stopAction.busy && attempt?.deliveryId === next.delivery.id}
+                    error={attempt?.deliveryId === next.delivery.id ? stopAction.error : null} onBack={() => setAttempt(null)}
+                    onDelivered={(receivedBy, signature) => void closeStop({ deliveryId: next.delivery.id, status: 'DELIVERED' },
+                      () => api.deliverDelivery(next.delivery.id, receivedBy, signature, DRIVER_TIMEOUT_MS))}
+                    onFailed={(reason) => void closeStop({ deliveryId: next.delivery.id, status: 'FAILED', reason },
+                      () => api.failDelivery(next.delivery.id, reason, DRIVER_TIMEOUT_MS))} />
+        )}
+        {started && deliveries.data && !next && (
+          <Card title="Todas as paradas encerradas">
+            <p className="block">Conclua a rota para avisar a operação e liberar o veículo.</p>
+            <PlanAction label="Concluir rota" run={() => onChange('complete')} />
+          </Card>
+        )}
+      </div>
+      <div className="driver-side">
+        {later.length > 0 && (
+          <Card title={started ? 'Depois' : 'Paradas'}>
+            {later.map(({ delivery, position, arrival }) => {
+              const content = (
+                <>
+                  <StopNumber position={position} mark={marks[delivery.id]} urgent={delivery.priority === 'HIGH'} />
+                  <span className="row-text">
+                    <strong>{delivery.description}</strong><span className="muted small">{delivery.deliveryAddress}</span>
+                    <StopPills mark={marks[delivery.id]} urgent={isUrgentStop(delivery.priority, marks[delivery.id])} />
+                  </span>
+                  {arrival && <strong>{formatTime(arrival)}</strong>}
+                </>
+              );
+              return started ? (
+                // Trocar de parada durante o envio esconderia o resultado dele.
+                <button key={delivery.id} type="button" className="row" title="Atender esta parada agora" disabled={stopAction.busy}
+                        onClick={() => choose(delivery.id)}>
+                  {content}
+                </button>
+              ) : <div key={delivery.id} className="row">{content}</div>;
+            })}
+          </Card>
+        )}
+        {closed.length > 0 && (
+          <Card title="Encerradas">
+            {closed.map(({ delivery }) => (
+              <div key={delivery.id} className="row">
+                <RowText title={delivery.description}>
+                  {delivery.failureReason ? failureReasonLabels[delivery.failureReason]
+                    : delivery.proof ? `Recebida por ${delivery.proof.receivedBy}` : delivery.deliveryAddress}
+                </RowText>
+                <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
+              </div>
+            ))}
+          </Card>
+        )}
+      </div>
     </>
   );
 }
@@ -271,18 +280,19 @@ function NextStop({ delivery, position, arrival, mark, busy, sending, error, onB
   }
 
   return (
-    <Card icon="plan" title="Próxima parada" className="next-stop" aside={delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}>
+    <Card title="Próxima parada" className="next-stop" aside={delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}>
       <div className="block">
         <div className="next-stop-title">
           <StopNumber position={position} mark={mark} urgent={delivery.priority === 'HIGH'} />
           <h3>{delivery.description}</h3>
-          {arrival && <strong className="figure">{formatTime(arrival)}</strong>}
+          {arrival && <span className="next-stop-arrival"><span className="muted small">Previsão</span><strong>{formatTime(arrival)}</strong></span>}
         </div>
         {mark.state === 'late' && <LatePill />}
-        <p>{delivery.deliveryAddress}</p>
-        <p className="muted">
-          Entregar das {formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}, {formatKg(delivery.weightKg)}
+        <p className="next-stop-fact"><Icon name="place" />{delivery.deliveryAddress}</p>
+        <p className="next-stop-fact">
+          <Icon name="late" />Entregar das {formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}
         </p>
+        <p className="next-stop-fact"><Icon name="deliveries" />{formatKg(delivery.weightKg)}</p>
       </div>
       {closing === null && (
         <div className="next-stop-actions">
@@ -291,8 +301,8 @@ function NextStop({ delivery, position, arrival, mark, busy, sending, error, onB
              href={`https://www.google.com/maps/dir/?api=1&destination=${delivery.deliveryLatitude},${delivery.deliveryLongitude}`}>
             <Icon name="navigate" />Abrir no GPS
           </a>
-          <button type="button" className="primary" onClick={() => setClosing('delivered')}>Entregue</button>
-          <button type="button" onClick={() => setClosing('failed')}>Não entregue</button>
+          <button type="button" className="primary" onClick={() => setClosing('delivered')}><Icon name="done" />Entregue</button>
+          <button type="button" onClick={() => setClosing('failed')}><Icon name="failed" />Não entregue</button>
         </div>
       )}
       {closing === 'delivered' && (

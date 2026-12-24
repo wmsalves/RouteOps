@@ -5,7 +5,7 @@ import { describeMark, isUrgentStop, type StopMark, type StopMarks } from '../ov
 import { routeLine } from '../rules';
 import { depotMarker, streetTiles, textContent } from './streets';
 
-const ROUTE_COLOR = '#ff6a13';
+const ROUTE_COLOR = '#171717';
 
 const markIcon = (path: string, className = '') => `<span class="stop-mark ${className}"><svg width="16" height="16" viewBox="0 0 24 24" `
   + `fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg></span>`;

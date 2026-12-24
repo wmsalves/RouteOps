@@ -9,7 +9,6 @@ import { FailureForm } from '../components/FailureForm';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { LatePill, StopNumber, StopPills } from '../components/StopNumber';
-import { VehicleImage } from '../components/VehicleImage';
 import { formatClock, deliveryStatusLabels, failureReasonLabels, formatDay, formatKm, formatTime, routePlanStatusLabels } from '../labels';
 import { isUrgentStop, planMarks, type StopMark } from '../overview';
 import { groupPlans, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
@@ -70,7 +69,7 @@ export function RoutePlansPage() {
       <LoadError loads={[plans, reference]} />
       {!plans.data && plans.loading && <div className="card skeleton" aria-label="Carregando as rotas" role="status" />}
       {plans.data && !shown && (
-        <Card icon="routes" title="Nenhuma rota ainda">
+        <Card title="Nenhuma rota ainda">
           <div className="block empty-routes">
             <p>Escolha as entregas, o motorista e o veículo para montar a primeira.</p>
             <Link className="button primary" to="/planejar">Planejar rota</Link>
@@ -81,10 +80,9 @@ export function RoutePlansPage() {
         <div className={`split${chosen ? ' split-open' : ''}`}>
           <div className="split-list">
             {groups.map((group) => (
-              <Card key={group.title} icon={group.icon} title={group.title} aside={<span className="pill">{group.plans.length}</span>}>
+              <Card key={group.title} title={group.title} aside={<span className="pill">{group.plans.length}</span>}>
                 {group.plans.map((plan) => (
                   <button key={plan.id} type="button" className="row" aria-current={plan === shown || undefined} onClick={() => choose(plan.id)}>
-                    <VehicleImage model={vehicleOf(plan)?.model ?? ''} />
                     <span className="row-text">
                       <strong>{driverOf(plan)?.name ?? 'Motorista'}</strong>
                       <span className="muted small">
@@ -144,7 +142,6 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
     <section className="card split-detail route-details" aria-labelledby="route-details-title">
       <button type="button" className="split-back" onClick={onBack}><Icon name="previous" />Todas as rotas</button>
       <header>
-        <VehicleImage model={vehicle?.model ?? ''} />
         <div>
           <h2 id="route-details-title">{driver?.name ?? 'Motorista'}</h2>
           <p className="muted small">
@@ -163,6 +160,13 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
         </div>
       )}
       <div className="route-details-columns">
+        <ol>
+          {stops.map((delivery, index) => (
+            <PlanStop key={delivery.id} delivery={delivery} position={index + 1} mark={marks[delivery.id]} busy={action.busy}
+                      arrival={plan.stops.find((stop) => stop.deliveryId === delivery.id)?.plannedArrival ?? null}
+                      showStatus={!cancelled} closable={plan.status === 'IN_PROGRESS' && delivery.status === 'IN_TRANSIT'} onUpdate={update} />
+          ))}
+        </ol>
         <div className="map-section">
           {depot && deliveries.data ? (
             <Suspense fallback={<div className="route-map" />}>
@@ -171,13 +175,6 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
           ) : <div className="route-map" />}
           <p className="muted small"><RouteSource path={path.data} /></p>
         </div>
-        <ol>
-          {stops.map((delivery, index) => (
-            <PlanStop key={delivery.id} delivery={delivery} position={index + 1} mark={marks[delivery.id]} busy={action.busy}
-                      arrival={plan.stops.find((stop) => stop.deliveryId === delivery.id)?.plannedArrival ?? null}
-                      showStatus={!cancelled} closable={plan.status === 'IN_PROGRESS' && delivery.status === 'IN_TRANSIT'} onUpdate={update} />
-          ))}
-        </ol>
       </div>
       {cancelling ? (
         <footer role="group" aria-label="Confirmar cancelamento">

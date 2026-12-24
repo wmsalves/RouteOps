@@ -47,7 +47,6 @@ export function currentPlan(plans: RoutePlan[]): RoutePlan | null {
 
 export interface PlanGroup {
   title: string;
-  icon: 'vehicles' | 'waiting' | 'done';
   plans: RoutePlan[];
 }
 
@@ -55,11 +54,10 @@ export interface PlanGroup {
 export function groupPlans(plans: RoutePlan[]): PlanGroup[] {
   const byDate = (a: RoutePlan, b: RoutePlan) => a.plannedDate.localeCompare(b.plannedDate);
   const groups: PlanGroup[] = [
-    { title: 'Em andamento', icon: 'vehicles', plans: plans.filter((plan) => plan.status === 'IN_PROGRESS').sort(byDate) },
-    { title: 'A iniciar', icon: 'waiting', plans: plans.filter((plan) => plan.status === 'PLANNED').sort(byDate) },
+    { title: 'Em andamento', plans: plans.filter((plan) => plan.status === 'IN_PROGRESS').sort(byDate) },
+    { title: 'A iniciar', plans: plans.filter((plan) => plan.status === 'PLANNED').sort(byDate) },
     {
       title: 'Encerradas',
-      icon: 'done',
       plans: plans.filter((plan) => plan.status === 'COMPLETED' || plan.status === 'CANCELLED').sort((a, b) => byDate(b, a)),
     },
   ];

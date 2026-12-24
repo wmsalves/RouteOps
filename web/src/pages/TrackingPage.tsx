@@ -4,7 +4,6 @@ import { api } from '../api/resources';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorMessage, LoadError } from '../components/common';
 import { Icon, Logo } from '../components/Icon';
-import { VehicleImage } from '../components/VehicleImage';
 import { isFinished } from '../rules';
 import { trackingFailure, trackingMessage, trackingStep, trackingSteps } from '../tracking';
 import { useAsync } from '../useAsync';
@@ -36,7 +35,6 @@ export function TrackingPage() {
     <main className="login">
       <section className="card tracking" aria-labelledby="tracking-title">
         <div className="block login-intro">
-          <VehicleImage model="" />
           <Logo />
           {message ? (
             <>

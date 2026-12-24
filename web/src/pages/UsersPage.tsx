@@ -5,13 +5,11 @@ import type { Role, User } from '../api/types';
 import { useSession } from '../auth/AuthContext';
 import { Card, RowText } from '../components/Card';
 import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { roleLabels } from '../labels';
 import { useAsync } from '../useAsync';
 
 const PAGE_SIZE = 20;
-
-const roleIcons: Record<Role, IconName> = { ADMIN: 'users', OPERATOR: 'dashboard', DRIVER: 'drivers' };
 
 const roleDescriptions: Record<Role, string> = {
   ADMIN: 'Faz tudo o que o operador faz e cuida dos usuários.',
@@ -70,14 +68,14 @@ export function UsersPage() {
       {users.data && (
         <div className={`split${chosen || adding ? ' split-open' : ''}`}>
           <div className="split-list">
-            <Card icon="users" title={role === '' ? 'Todos os usuários' : roleLabels[role]}
+            <Card title={role === '' ? 'Todos os usuários' : roleLabels[role]}
                   aside={<span className="pill">{users.data.totalElements}</span>}>
               {/* A lista só fica vazia com filtro: sem ele, quem está usando a tela sempre aparece. */}
               {list.length === 0 && !users.loading && !users.error
                 && <EmptyList message="Nenhum usuário com este perfil." action="Limpar filtro" onAction={() => filter('')} />}
               {list.map((user) => (
                 <button key={user.id} type="button" className="row" aria-current={(!adding && user === shown) || undefined} onClick={() => open(user.id)}>
-                  <RowText icon={roleIcons[user.role]} title={user.email}>
+                  <RowText title={user.email}>
                     {roleLabels[user.role]}{user.id === userId && ', você'}{!user.active && ', inativo'}
                   </RowText>
                   <Icon name="next" />
@@ -120,7 +118,6 @@ function UserDetails({ user, own, onBack, onChanged }: {
     <section className="card split-detail" aria-labelledby="user-details-title">
       <button type="button" className="split-back" onClick={onBack}><Icon name="previous" />Todos os usuários</button>
       <header>
-        <span className="tile"><Icon name={roleIcons[user.role]} /></span>
         <h2 id="user-details-title" className="break">{user.email}</h2>
         <StatusBadge status={user.active ? 'delivered' : 'cancelled'} label={user.active ? 'Ativo' : 'Inativo'} />
       </header>
@@ -184,7 +181,7 @@ function NewUserForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
 
   return (
     <form className="card split-detail" aria-labelledby="user-form-title" onSubmit={(event) => void submit(event)}>
-      <header><span className="tile"><Icon name="account" /></span><h2 id="user-form-title">Novo usuário</h2></header>
+      <header><h2 id="user-form-title">Novo usuário</h2></header>
       <div className="block form-grid">
         <Field label="E-mail">
           <input type="email" required autoFocus autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />

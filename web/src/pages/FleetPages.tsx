@@ -4,9 +4,9 @@ import { api } from '../api/resources';
 import type { Page, RouteOverview } from '../api/types';
 import { useAuth, useSession } from '../auth/AuthContext';
 import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, useAction } from '../components/common';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { VehicleImage } from '../components/VehicleImage';
-import { formatKg, initials } from '../labels';
+import { formatKg } from '../labels';
 import { openRoute, pendingCount } from '../overview';
 import { useAsync } from '../useAsync';
 
@@ -40,22 +40,20 @@ export function DriversPage() {
       )}
       {notice && <p className="notice" role="status">{notice}</p>}
       <LoadError loads={[drivers, day]} />
-      <FleetGrid page={drivers.data} loading={drivers.loading} onPage={setPage}
+      <FleetList page={drivers.data} loading={drivers.loading} onPage={setPage}
                  empty={<EmptyList message="Nenhum motorista cadastrado." action={canAdd ? 'Cadastrar motorista' : undefined} onAction={add} />}>
         {drivers.data?.content.map((driver) => {
           const route = openRoute(day.data?.routes ?? [], (candidate) => candidate.driverId === driver.id);
           return (
-            <li key={driver.id} className="card">
-              <div className="block fleet-card">
-                <span className="avatar" aria-hidden="true">{initials(driver.name)}</span>
-                <h2>{driver.name}</h2>
-                <p className="muted small">CNH {driver.licenseNumber}</p>
+            <li key={driver.id}>
+              <div className="fleet-item">
+                <div className="row-text"><h2>{driver.name}</h2><p className="muted small">CNH {driver.licenseNumber}</p></div>
               </div>
               {day.data && <TodayRow route={route} detail={route && `${route.vehicleModel} ${route.plate}`} />}
             </li>
           );
         })}
-      </FleetGrid>
+      </FleetList>
     </>
   );
 }
@@ -83,33 +81,32 @@ export function VehiclesPage() {
       )}
       {notice && <p className="notice" role="status">{notice}</p>}
       <LoadError loads={[vehicles, day]} />
-      <FleetGrid page={vehicles.data} loading={vehicles.loading} onPage={setPage}
+      <FleetList page={vehicles.data} loading={vehicles.loading} onPage={setPage}
                  empty={<EmptyList message="Nenhum veículo cadastrado." action={adding ? undefined : 'Cadastrar veículo'} onAction={add} />}>
         {vehicles.data?.content.map((vehicle) => {
           const route = openRoute(day.data?.routes ?? [], (candidate) => candidate.vehicleId === vehicle.id);
           return (
-            <li key={vehicle.id} className="card">
-              <div className="block fleet-card">
+            <li key={vehicle.id}>
+              <div className="fleet-item">
                 <VehicleImage model={vehicle.model} />
-                <h2>{vehicle.model}</h2>
-                <p className="muted small">{vehicle.plate}, leva {formatKg(vehicle.capacityKg)}</p>
+                <div className="row-text"><h2>{vehicle.model}</h2><p className="muted small">{vehicle.plate}, leva {formatKg(vehicle.capacityKg)}</p></div>
               </div>
               {day.data && <TodayRow route={route} detail={route?.driverName} />}
             </li>
           );
         })}
-      </FleetGrid>
+      </FleetList>
     </>
   );
 }
 
-function FleetGrid({ page, loading, empty, onPage, children }: {
+function FleetList({ page, loading, empty, onPage, children }: {
   page: Page<unknown> | null; loading: boolean; empty: ReactNode; onPage: (page: number) => void; children: ReactNode;
 }) {
   if (!page) return loading ? <div className="card skeleton" role="status" aria-label="Carregando o cadastro" /> : null;
   return (
     <>
-      {page.content.length === 0 ? <div className="card">{empty}</div> : <ul className="fleet">{children}</ul>}
+      {page.content.length === 0 ? empty : <ul className="fleet">{children}</ul>}
       <Pagination page={page} onChange={onPage} />
     </>
   );
@@ -117,7 +114,7 @@ function FleetGrid({ page, loading, empty, onPage, children }: {
 
 /** O que o motorista ou o veículo tem para fazer hoje: é o que a operação procura ao abrir o cadastro. */
 function TodayRow({ route, detail }: { route: RouteOverview | null; detail: string | null | undefined }) {
-  if (!route) return <div className="row"><span className="row-text muted">Sem rota aberta hoje</span><span className="pill pill-on-time">Livre</span></div>;
+  if (!route) return <div className="row"><span className="row-text muted">Sem rota aberta hoje</span><span className="pill">Livre</span></div>;
   const pending = pendingCount(route);
   return (
     <Link className="row" to="/rotas">
@@ -130,12 +127,12 @@ function TodayRow({ route, detail }: { route: RouteOverview | null; detail: stri
   );
 }
 
-function FleetForm({ icon, title, error, busy, onSubmit, onClose, children }: {
-  icon: IconName; title: string; error: string | null; busy: boolean; onSubmit: () => void; onClose: () => void; children: ReactNode;
+function FleetForm({ title, error, busy, onSubmit, onClose, children }: {
+  title: string; error: string | null; busy: boolean; onSubmit: () => void; onClose: () => void; children: ReactNode;
 }) {
   return (
     <form className="card fleet-form" aria-label={title} onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }}>
-      <header><span className="tile"><Icon name={icon} /></span><h2>{title}</h2></header>
+      <header><h2>{title}</h2></header>
       <div className="block form-grid">{children}<ErrorMessage message={error} /></div>
       <footer>
         <button type="button" disabled={busy} onClick={onClose}>Voltar</button>
@@ -160,7 +157,7 @@ function DriverForm({ admin, initialUserId, onClose, onSaved }: {
   }
 
   return (
-    <FleetForm icon="drivers" title="Novo motorista" error={error} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
+    <FleetForm title="Novo motorista" error={error} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
       <Field label="Nome">
         <input required autoFocus value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
@@ -197,7 +194,7 @@ function VehicleForm({ onClose, onSaved }: { onClose: () => void; onSaved: (plat
   }
 
   return (
-    <FleetForm icon="vehicles" title="Novo veículo" error={error} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
+    <FleetForm title="Novo veículo" error={error} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
       <Field label="Modelo">
         <input required autoFocus placeholder="Fiat Fiorino" value={model} onChange={(event) => setModel(event.target.value)} />
       </Field>
