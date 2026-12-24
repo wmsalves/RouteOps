@@ -29,5 +29,5 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]) {
     void reload();
   }, [reload]);
 
-  return { data, error, loading, reload };
+  return { data, error, loading, reload, setData };
 }

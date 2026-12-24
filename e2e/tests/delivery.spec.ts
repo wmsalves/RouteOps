@@ -42,6 +42,7 @@ test('a entrega vai do planejamento até o destinatário', async ({ setup, open 
     await street.mouse.move(box.x + 120, box.y + 60, { steps: 5 });
     await street.mouse.up();
     await street.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(street.getByRole('status').filter({ hasText: `Entrega registrada: ${description}.` })).toBeInViewport();
     await expect(street.getByText('Recebida por Helena Prado')).toBeVisible();
     await street.getByRole('button', { name: 'Concluir rota' }).click();
     await expect(street.getByText('Nenhuma rota aberta.')).toBeVisible();
@@ -71,7 +72,15 @@ test('uma entrega que falhou volta para a fila com o mesmo link', async ({ setup
   const street = await open(phone);
   await signIn(street, crew.account, 'Minha rota');
   await street.getByRole('button', { name: 'Não entregue' }).click();
-  await street.getByRole('button', { name: 'Destinatário ausente' }).click();
+  // Escolher o motivo não basta: dá para voltar, e só a confirmação encerra a parada.
+  await expect(street.getByRole('button', { name: 'Confirmar' })).toBeDisabled();
+  await street.getByRole('radio', { name: 'Entrega recusada' }).check();
+  await street.getByRole('button', { name: 'Voltar' }).click();
+  await street.getByRole('button', { name: 'Não entregue' }).click();
+  await expect(street.getByRole('radio', { name: 'Entrega recusada' })).not.toBeChecked();
+  await street.getByRole('radio', { name: 'Destinatário ausente' }).check();
+  await street.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(street.getByRole('status').filter({ hasText: `Não entregue: ${description} (destinatário ausente).` })).toBeInViewport();
   await expect(street.getByRole('heading', { name: 'Todas as paradas encerradas' })).toBeVisible();
 
   const home = await open(phone);
@@ -91,4 +100,61 @@ test('uma entrega que falhou volta para a fila com o mesmo link', async ({ setup
   await home.reload();
   await expect(home.getByRole('heading', { name: 'Recebemos o seu pedido' })).toBeVisible();
   await expect(home.getByText('nova tentativa')).toBeVisible();
+});
+
+test('o motorista tenta de novo sem conexão e não registra duas vezes', async ({ setup, open }) => {
+  const [lost, unanswered] = [`Quadro ${unique()}`, `Tapete ${unique()}`];
+  const crew = await setup.crew();
+  const deliveryIds = [await setup.delivery(lost), await setup.delivery(unanswered)];
+  await setup.post('/route-plans', { driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds });
+  const street = await open(phone);
+  await signIn(street, crew.account, 'Minha rota');
+  const confirm = street.getByRole('button', { name: 'Confirmar' });
+
+  await test.step('a rota não inicia sem conexão', async () => {
+    await expect(street.getByText(unanswered)).toBeVisible();
+    await street.context().setOffline(true);
+    await street.getByRole('button', { name: 'Iniciar rota' }).click();
+    await expect(street.getByRole('alert')).toHaveText('Sem conexão. Tente de novo.');
+    await street.context().setOffline(false);
+    await street.getByRole('button', { name: 'Iniciar rota' }).click();
+    await expect(street.getByRole('alert')).toHaveCount(0);
+  });
+
+  await test.step('o pedido não chega: o erro aparece junto do botão e o nome continua escrito', async () => {
+    await street.getByRole('button', { name: 'Entregue', exact: true }).click();
+    await street.getByLabel('Quem recebeu').fill('Helena Prado');
+    await street.context().setOffline(true);
+    await confirm.click();
+    await expect(street.getByRole('alert')).toHaveText('Sem conexão. Tente de novo.');
+    await expect(street.getByRole('alert')).toBeInViewport();
+    await expect(street.getByLabel('Quem recebeu')).toHaveValue('Helena Prado');
+
+    await street.context().setOffline(false);
+    await confirm.click();
+    await expect(street.getByRole('status').filter({ hasText: `Entrega registrada: ${lost}.` })).toBeInViewport();
+    await expect(street.getByRole('alert')).toHaveCount(0);
+  });
+
+  await test.step('a API registra, mas a resposta se perde: a nova tentativa mostra o que foi registrado', async () => {
+    await street.getByRole('button', { name: 'Não entregue' }).click();
+    await street.getByRole('radio', { name: 'Entrega recusada' }).check();
+    await street.route('**/api/v1/deliveries/*/fail', async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort();
+    }, { times: 1 });
+    // Sem esta leitura, a tela descobriria sozinha que a parada foi encerrada.
+    await street.route('**/api/v1/route-plans/*/deliveries', (route) => route.abort(), { times: 1 });
+    await confirm.click();
+    await expect(street.getByRole('alert')).toHaveText('Sem conexão. Tente de novo.');
+
+    const repeated = street.waitForResponse((response) => response.url().endsWith('/fail'));
+    await confirm.click();
+    expect((await repeated).status()).toBe(409);
+    await expect(street.getByRole('status').filter({ hasText: `Não entregue: ${unanswered} (entrega recusada).` })).toBeInViewport();
+    await expect(street.getByRole('alert')).toHaveCount(0);
+    await expect(street.getByRole('heading', { name: '2 de 2 paradas encerradas' })).toBeVisible();
+    await street.getByRole('button', { name: 'Concluir rota' }).click();
+    await expect(street.getByText('Nenhuma rota aberta.')).toBeVisible();
+  });
 });

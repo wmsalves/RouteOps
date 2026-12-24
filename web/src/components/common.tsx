@@ -15,7 +15,7 @@ export function describeError(failure: unknown): string {
 }
 
 /** Executa uma ação da API, guardando o erro e bloqueando o botão enquanto ela não termina. */
-export function useAction() {
+export function useAction(describe: (failure: unknown) => string = describeError) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,7 +26,7 @@ export function useAction() {
       await action();
       return true;
     } catch (failure) {
-      setError(describeError(failure));
+      setError(describe(failure));
       return false;
     } finally {
       setBusy(false);
