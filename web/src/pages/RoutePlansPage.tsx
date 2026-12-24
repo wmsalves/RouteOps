@@ -46,6 +46,10 @@ export function RoutePlansPage() {
   // Uma parada fica atrasada só com o passar do tempo.
   useInterval(() => void plans.reload(), REFRESH_INTERVAL_MS);
 
+  // Um envio lento pode terminar depois de a pessoa trocar de rota ou de página: relê a página de agora e não escolhe rota.
+  const reloadPlans = useRef(plans.reload);
+  reloadPlans.current = plans.reload;
+
   const groups = groupPlans(plans.data?.content ?? []);
   const chosen = plans.data?.content.find((plan) => plan.id === chosenId);
   // Uma atualização pode mudar a ordem da lista, e não pode trocar a rota que está aberta ao lado.
@@ -98,7 +102,7 @@ export function RoutePlansPage() {
           </div>
           <PlanDetails key={shown.id} plan={shown} depot={reference.data?.depot ?? null} driver={driverOf(shown)} vehicle={vehicleOf(shown)}
                        onBack={() => choose(null)}
-                       onChanged={async () => { setChosenId(shown.id); await plans.reload(); }} />
+                       onChanged={() => reloadPlans.current()} />
         </div>
       )}
     </>
@@ -111,7 +115,7 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
   driver: Driver | undefined;
   vehicle: Vehicle | undefined;
   onBack: () => void;
-  onChanged: () => Promise<void>;
+  onChanged: () => Promise<unknown>;
 }) {
   const [cancelling, setCancelling] = useState(false);
   const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan]);

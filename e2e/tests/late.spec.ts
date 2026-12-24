@@ -1,4 +1,5 @@
-import { expect, phone, signIn, test, unique } from './support';
+import type { Page } from '@playwright/test';
+import { expect, phone, signIn, test, unique, type Account, type Setup } from './support';
 
 const PAST = '2020-01-10';
 
@@ -90,4 +91,76 @@ test('o painel diz quando tudo o que falta está atrasado', async ({ setup, open
   stops = [{ ...stop, status: 'DELIVERED', late: false }];
   await office.reload();
   await expect(office.getByText('Nenhuma chegada prevista para o resto do dia.')).toBeVisible();
+});
+
+test.describe('com o envio lento, a tela Rotas fica onde a pessoa está', () => {
+  /** Duas rotas na rua, com a primeira parada da rota A esperando o envio terminar. */
+  async function sendSlowly(setup: Setup, office: Page, operator: Account, pages: (plans: object[]) => object[][]) {
+    const names = [`Livros ${unique()}`, `Flores ${unique()}`];
+    const crews = await Promise.all([setup.crew(), setup.crew()]);
+    const plans: { id: string }[] = [];
+    for (const [index, crew] of crews.entries()) {
+      const plan = await setup.post('/route-plans', {
+        driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: PAST,
+        deliveryIds: [await setup.delivery(names[index]), await setup.delivery(`Outra ${names[index]}`)],
+      });
+      plans.push(await setup.post(`/route-plans/${plan.id}/start`));
+    }
+    const content = pages(plans);
+    const asked: number[] = [];
+    await office.route('**/api/v1/route-plans?**', (route) => {
+      const page = Number(new URL(route.request().url()).searchParams.get('page'));
+      asked.push(page);
+      return route.fulfill({ json: {
+        content: content[page], page, size: 20, totalElements: 2, totalPages: content.length, first: page === 0, last: page === content.length - 1,
+      } });
+    });
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    await office.route('**/deliver', async (route) => { await slow; await route.continue(); });
+
+    await signIn(office, operator, 'Painel');
+    await office.getByRole('link', { name: 'Rotas', exact: true }).click();
+    await office.getByRole('button', { name: crews[0].name }).click();
+    await office.getByRole('button', { name: `Registrar o resultado de ${names[0]}` }).click();
+    await office.getByRole('button', { name: 'Entregue', exact: true }).click();
+    await office.getByLabel('Quem recebeu').fill('Helena Prado');
+    await office.getByRole('button', { name: 'Confirmar' }).click();
+    /** Solta o envio e espera a lista ser relida, que é quando a tela poderia sair do lugar. */
+    const finish = async () => {
+      const before = asked.length;
+      release();
+      await expect.poll(() => asked.length).toBeGreaterThan(before);
+      return asked.slice(before);
+    };
+    return { names, crews, finish };
+  }
+
+  test('na outra rota, sem perder o que já foi digitado', async ({ setup, open }) => {
+    const office = await open();
+    const { names, crews, finish } = await sendSlowly(setup, office, await setup.account('OPERATOR'), (plans) => [plans]);
+
+    await office.getByRole('button', { name: crews[1].name }).click();
+    await office.getByRole('button', { name: `Registrar o resultado de ${names[1]}` }).click();
+    await office.getByRole('button', { name: 'Entregue', exact: true }).click();
+    await office.getByLabel('Quem recebeu').fill('Rui Teste');
+    await finish();
+    await office.waitForLoadState('networkidle');
+
+    await expect(office.getByRole('heading', { level: 2, name: crews[1].name })).toBeVisible();
+    await expect(office.getByLabel('Quem recebeu')).toHaveValue('Rui Teste');
+  });
+
+  test('na outra página da lista', async ({ setup, open }) => {
+    const office = await open();
+    const { crews, finish } = await sendSlowly(setup, office, await setup.account('OPERATOR'), ([a, b]) => [[a], [b]]);
+
+    await office.getByRole('button', { name: 'Próxima', exact: true }).click();
+    await expect(office.getByRole('heading', { level: 2, name: crews[1].name })).toBeVisible();
+    expect(await finish()).toEqual([1]);
+    await office.waitForLoadState('networkidle');
+
+    await expect(office.getByText('Página 2 de 2')).toBeVisible();
+    await expect(office.getByRole('heading', { level: 2, name: crews[1].name })).toBeVisible();
+  });
 });
