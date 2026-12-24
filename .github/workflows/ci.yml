@@ -131,8 +131,9 @@ jobs:
           expect 403 /api/v1/users --header "Authorization: Bearer $driver"
 
           expect 401 /actuator/prometheus
+          # Rotas existem a qualquer hora; entregas concluídas, só depois que o dia da demonstração começa
           curl --silent --fail --header "Authorization: Bearer $METRICS_TOKEN" "$base/actuator/prometheus" \
-            | grep '^routeops_deliveries_finished_total'
+            | grep '^routeops_routes_planned_total'
 
           # Same visitor through changing proxies, as on Render: the login limit must follow the visitor
           failed_login() { # expected status, visitor, proxy
