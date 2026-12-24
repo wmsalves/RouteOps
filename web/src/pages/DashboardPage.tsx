@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { DailyOverview, RouteOverview } from '../api/types';
 import { Card, ProgressTrack, RowText } from '../components/Card';
-import { ErrorMessage, useAction } from '../components/common';
+import { LoadError, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
 import { RouteDialog } from '../components/RouteDialog';
 import { LatePill } from '../components/StopNumber';
@@ -37,7 +37,7 @@ export function DashboardPage() {
   return (
     <>
       <h1 className="visually-hidden">Painel</h1>
-      <ErrorMessage message={overview.error} />
+      <LoadError loads={[overview]} />
       {!day && overview.loading && <div className="card skeleton" aria-label="Carregando o painel" role="status" />}
       {day && (
         <div className="dashboard">

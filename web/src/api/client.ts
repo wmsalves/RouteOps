@@ -11,13 +11,18 @@ export class ApiError extends Error {
   }
 }
 
+const SYSTEM_FAILED = 'O sistema não respondeu. Tente de novo em instantes.';
+
 /** Converte uma resposta de erro da API (Problem Details) em ApiError, mesmo se o corpo não for JSON. */
 export async function toApiError(response: Response): Promise<ApiError> {
   try {
     const problem = await response.json();
-    return new ApiError(response.status, translateMessage(problem.detail ?? problem.title ?? 'Erro inesperado'), problem.errors ?? {});
+    const original = problem.detail ?? problem.title ?? 'Erro inesperado';
+    const message = translateMessage(original);
+    // Sem tradução, a falha é interna e o texto em inglês não ajuda quem está na tela.
+    return new ApiError(response.status, response.status >= 500 && message === original ? SYSTEM_FAILED : message, problem.errors ?? {});
   } catch {
-    return new ApiError(response.status, 'Não foi possível falar com a API');
+    return new ApiError(response.status, response.status >= 500 ? SYSTEM_FAILED : 'Não foi possível concluir. Tente de novo.');
   }
 }
 
@@ -50,7 +55,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new ApiError(408, 'A API demorou demais para responder'));
+      reject(new ApiError(408, 'A resposta demorou demais. Tente de novo.'));
       // Também impede que o pedido saia depois do prazo, se ainda estava renovando o acesso.
       controller.abort();
     }, options.timeoutMs);
@@ -93,7 +98,7 @@ async function send(path: string, options: RequestOptions, authorization: string
       signal,
     });
   } catch {
-    throw new ApiError(0, 'Não foi possível falar com a API');
+    throw new ApiError(0, 'Sem conexão com o sistema. Confira a internet e tente de novo.');
   }
 }
 

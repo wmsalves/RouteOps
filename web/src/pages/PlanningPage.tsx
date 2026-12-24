@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { Delivery, Driver, RouteEstimate, Vehicle } from '../api/types';
 import { Card } from '../components/Card';
-import { ErrorMessage, Field, useAction } from '../components/common';
+import { ErrorMessage, Field, LoadError, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { VehicleImage } from '../components/VehicleImage';
@@ -165,7 +165,8 @@ export function PlanningPage() {
         </ol>
       </header>
 
-      <ErrorMessage message={reference.error ?? day.error ?? estimate.error ?? action.error} />
+      <ErrorMessage message={action.error} />
+      <LoadError loads={[reference, day, estimate]} />
       {notice && <p className="notice" role="status">{notice} {stops.length === 0 && <Link to="/rotas">Ver rotas</Link>}</p>}
       {!reference.data && reference.loading && <div className="card skeleton" role="status" aria-label="Carregando as entregas" />}
 

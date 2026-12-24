@@ -249,11 +249,11 @@ test('iniciar e concluir a rota não dependem da leitura seguinte', async ({ set
     await expect(street.getByRole('status', { name: 'Carregando a rota' })).toBeVisible();
     await expect(street.getByText('Nenhuma rota aberta.')).toHaveCount(0);
     fail();
-    await expect(street.getByRole('alert')).toHaveText('Não deu para atualizar. Recarregue a página.');
+    await expect(street.getByRole('alert')).toHaveText('Não deu para atualizar a rota.');
     await expect(street.getByRole('button', { name: 'Concluir rota' })).toHaveCount(0);
     await expect(street.getByText('Nenhuma rota aberta.')).toHaveCount(0);
 
-    await street.reload();
+    await street.getByRole('button', { name: 'Tentar de novo' }).click();
     await expect(street.getByText(another)).toBeVisible();
     await expect(street.getByRole('alert')).toHaveCount(0);
   });
@@ -273,7 +273,52 @@ test('a rota iniciada aparece mesmo quando a leitura seguinte falha', async ({ s
   await street.getByRole('button', { name: 'Iniciar rota' }).click();
   await expect(street.getByRole('button', { name: 'Entregue', exact: true })).toBeVisible();
   await expect(street.getByRole('button', { name: 'Iniciar rota' })).toHaveCount(0);
-  await expect(street.getByRole('alert')).toHaveText('Não deu para atualizar. Recarregue a página.');
+  await expect(street.getByRole('alert')).toHaveText('Não deu para atualizar a rota.');
+});
+
+test('uma leitura atrasada não tira o aviso de que a rota está desatualizada', async ({ setup, open }) => {
+  const crew = await setup.crew();
+  await setup.post('/route-plans', {
+    driverId: crew.driverId, vehicleId: crew.vehicleId, plannedDate: '2030-01-10', deliveryIds: [await setup.delivery(`Violão ${unique()}`)],
+  });
+  const street = await open(phone);
+  await signIn(street, crew.account, 'Minha rota');
+  const alert = street.getByRole('alert');
+  const retry = street.getByRole('button', { name: 'Tentar de novo' });
+  const plans = /\/api\/v1\/route-plans\?/;
+
+  await street.route(plans, (route) => route.abort());
+  await street.getByRole('button', { name: 'Iniciar rota' }).click();
+  await expect(alert).toHaveText('Não deu para atualizar a rota.');
+  await street.getByRole('button', { name: 'Entregue', exact: true }).click();
+  await street.getByLabel('Quem recebeu').fill('Helena Prado');
+  await street.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(street.getByRole('button', { name: 'Concluir rota' })).toBeVisible();
+
+  // A leitura do botão demora, e a rota é concluída antes de ela responder. A leitura seguinte falha.
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => { release = resolve; });
+  await street.unroute(plans);
+  await street.route(plans, async (route) => {
+    const response = await route.fetch();
+    await slow;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await retry.click();
+  await expect(street.getByRole('button', { name: 'Tentando…' })).toBeVisible();
+  await street.route(plans, (route) => route.abort());
+  await street.getByRole('button', { name: 'Concluir rota' }).click();
+  await expect(retry).toBeVisible();
+  const late = street.waitForResponse(plans);
+  release();
+  await late;
+  await street.waitForLoadState('networkidle');
+  await expect(alert).toHaveText('Não deu para atualizar a rota.');
+
+  await street.unroute(plans);
+  await retry.click();
+  await expect(street.getByText('Nenhuma rota aberta.')).toBeVisible();
+  await expect(alert).toHaveCount(0);
 });
 
 test('sem resposta no prazo, o motorista tenta de novo e vê o que ficou registrado', async ({ setup, open }) => {

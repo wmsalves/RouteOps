@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, FailureReason, RoutePlan } from '../api/types';
 import { Card, ProgressTrack, RowText } from '../components/Card';
-import { ErrorMessage, Field, StatusBadge, useAction } from '../components/common';
+import { ErrorMessage, Field, LoadError, StatusBadge, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { SignaturePad } from '../components/Signature';
@@ -53,9 +53,10 @@ export function DriverPage() {
   return (
     <div className="driver">
       <h1 className="visually-hidden">Minha rota</h1>
-      {!plans.data && <ErrorMessage message={plans.error} />}
+      {!plans.data && <LoadError loads={[plans]} />}
       {!current && plans.loading && <div className="card skeleton" aria-label="Carregando a rota" role="status" />}
-      {outdated && <ErrorMessage message="Não deu para atualizar. Recarregue a página." />}
+      {/* `plans.error` é o da leitura mais recente: uma resposta atrasada não tira o aviso. */}
+      {outdated && plans.error && <LoadError loads={[{ error: 'Não deu para atualizar a rota.', reload: plans.reload }]} />}
       {/* Concluída a rota, só a leitura seguinte diz se há outra. */}
       {plans.data && !current && !plans.loading && !plans.error && (
         <Card icon="routes" title="Minha rota">
@@ -143,7 +144,7 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
         {showMap && deliveries.data && <RouteOnMap planId={plan.id} stops={deliveries.data} marks={marks} />}
       </Card>
 
-      {!deliveries.data && <ErrorMessage message={deliveries.error} />}
+      {!deliveries.data && <LoadError loads={[deliveries]} />}
 
       {!started && (
         <PlanAction label="Iniciar rota" run={() => onChange('start')} />
@@ -232,7 +233,7 @@ function RouteOnMap({ planId, stops, marks }: { planId: string; stops: Delivery[
   const path = useAsync(() => api.routePlanPath(planId), [planId]);
   return (
     <div className="map-section">
-      <ErrorMessage message={depot.error} />
+      <LoadError loads={[depot]} />
       {depot.data ? (
         <Suspense fallback={<div className="route-map" />}><RouteMap depot={depot.data} stops={stops} path={path.data} marks={marks} /></Suspense>
       ) : <div className="route-map" />}

@@ -82,6 +82,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .small { font-size: 0.87rem; }
 .line { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.1rem 0.6rem; }
 .error { color: var(--failed-text); font-weight: 500; grid-column: 1 / -1; }
+.load-error { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; grid-column: 1 / -1; padding: 0.6rem 0.8rem; border-radius: 12px; background: #fcedec; }
+.load-error > .error { flex: 1 1 200px; }
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -373,6 +375,9 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .login-intro .logo { font-size: 1.35rem; }
 .login-intro h1 { text-wrap: balance; }
 .login .row-text > * { white-space: normal; }
+/* O botão vem depois do campo na ordem do teclado, mas aparece na linha do nome dele. */
+.password-field { position: relative; }
+.password-field > .link { position: absolute; top: -0.3rem; right: 0; }
 .login-fields, .account .block { display: grid; gap: 0.8rem; }
 
 /* Rastreio */

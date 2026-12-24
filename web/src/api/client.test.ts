@@ -16,7 +16,24 @@ describe('toApiError', () => {
     const error = await toApiError(new Response('<html>', { status: 502 }));
 
     expect(error.status).toBe(502);
-    expect(error.message).toBe('Não foi possível falar com a API');
+    expect(error.message).toBe('O sistema não respondeu. Tente de novo em instantes.');
+    expect((await toApiError(new Response('<html>', { status: 413 }))).message).toBe('Não foi possível concluir. Tente de novo.');
+  });
+
+  it('troca o texto em inglês de uma falha interna, mas mantém o que tem tradução', async () => {
+    const failed = (detail: string) => toApiError(new Response(JSON.stringify({ detail }), { status: 503 }));
+
+    expect((await failed('Service Unavailable')).message).toBe('O sistema não respondeu. Tente de novo em instantes.');
+    expect((await failed('Address search did not respond')).message)
+      .toBe('A busca de endereço não respondeu. Tente de novo ou marque o destino no mapa.');
+  });
+
+  it('explica a falta de rede sem termos técnicos', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+
+    await expect(request('/a', { anonymous: true })).rejects
+      .toMatchObject({ status: 0, message: 'Sem conexão com o sistema. Confira a internet e tente de novo.' });
+    vi.unstubAllGlobals();
   });
 });
 
