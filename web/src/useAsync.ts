@@ -10,18 +10,17 @@ export function useAsync<T>(load: (updating: boolean) => Promise<T>, dependencie
 
   const run = useCallback(load, dependencies);
 
-  /** Não lança: devolve falso quando a leitura falhou. */
+  /** Não lança: devolve falso quando a leitura falhou ou quando outra mais nova tomou o lugar dela. */
   const reload = useCallback(async (): Promise<boolean> => {
     const requestId = ++latestRequest.current;
     setLoading(true);
     try {
       const result = await run(loaded.current);
       // Ignora respostas antigas: trocar de filtro rápido não pode mostrar o resultado anterior.
-      if (requestId === latestRequest.current) {
-        loaded.current = true;
-        setData(result);
-        setFailure(null);
-      }
+      if (requestId !== latestRequest.current) return false;
+      loaded.current = true;
+      setData(result);
+      setFailure(null);
       return true;
     } catch (reason) {
       if (requestId === latestRequest.current) setFailure(reason as Error);

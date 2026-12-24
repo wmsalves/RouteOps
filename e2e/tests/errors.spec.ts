@@ -15,6 +15,13 @@ test('o rastreio separa o link inválido da falta de conexão', async ({ setup, 
     await expect(retry).toHaveCount(0);
   });
 
+  await test.step('um endereço corrompido, que o servidor recusa, diz o mesmo', async () => {
+    const answer = await home.goto(`/rastreio/${code}%25`);
+    expect(answer?.status()).toBe(400);
+    await expect(home.getByRole('heading', { name: 'Link inválido' })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+  });
+
   await test.step('sem conexão, o botão abre a entrega quando a rede volta', async () => {
     await home.route('**/api/v1/tracking/**', (route) => route.abort());
     await home.goto(`/rastreio/${code}`);

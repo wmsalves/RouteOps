@@ -40,6 +40,7 @@ it('tira do caminho a entrega que não chegou', () => {
 describe('trackingFailure', () => {
   it('separa o link inválido, que não adianta repetir, da falta de conexão e da falha do sistema', () => {
     expect(trackingFailure(new ApiError(404, 'x'))).toMatchObject({ title: 'Link inválido', retry: false });
+    expect(trackingFailure(new ApiError(400, 'x'))).toEqual(trackingFailure(new ApiError(404, 'x')));
     expect(trackingFailure(new ApiError(0, 'x'))).toMatchObject({ title: 'Sem conexão', retry: true });
     expect(trackingFailure(new ApiError(502, 'O sistema não respondeu.')))
       .toEqual({ title: 'Não deu para abrir agora', detail: 'O sistema não respondeu.', retry: true });

@@ -38,18 +38,13 @@ export function DriverPage() {
     }
   }
 
-  async function refresh() {
-    const updated = await plans.reload();
-    if (updated) setOutdated(false);
-    return updated;
-  }
-
   return (
     <div className="driver">
       <h1 className="visually-hidden">Minha rota</h1>
       {!plans.data && <LoadError loads={[plans]} />}
       {!current && plans.loading && <div className="card skeleton" aria-label="Carregando a rota" role="status" />}
-      {outdated && <LoadError loads={[{ error: 'Não deu para atualizar a rota.', reload: refresh }]} />}
+      {/* `plans.error` é o da leitura mais recente: uma resposta atrasada não tira o aviso. */}
+      {outdated && plans.error && <LoadError loads={[{ error: 'Não deu para atualizar a rota.', reload: plans.reload }]} />}
       {/* Concluída a rota, só a leitura seguinte diz se há outra. */}
       {plans.data && !current && !plans.loading && !plans.error && (
         <Card icon="routes" title="Minha rota">

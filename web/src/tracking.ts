@@ -36,7 +36,8 @@ export function trackingMessage(tracking: Tracking, today = new Date()): { title
 /** Só um link errado ou vencido não adianta tentar de novo: os outros problemas passam. */
 export function trackingFailure(failure: Error): { title: string; detail: string; retry: boolean } {
   const status = failure instanceof ApiError ? failure.status : null;
-  if (status === 404) {
+  // 400: o endereço chegou corrompido, com caracteres que nenhum link tem.
+  if (status === 404 || status === 400) {
     return { title: 'Link inválido', detail: 'Este link não existe ou já expirou. Peça um novo a quem enviou a encomenda.', retry: false };
   }
   if (status === 0) return { title: 'Sem conexão', detail: 'Confira a internet e tente de novo.', retry: true };

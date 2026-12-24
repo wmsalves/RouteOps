@@ -2,9 +2,13 @@ package com.wmsalves.routeops.shared.infrastructure.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.web.servlet.error.ErrorViewResolver;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
@@ -44,5 +48,13 @@ class ConsoleConfiguration implements WebMvcConfigurer {
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations("classpath:/static/assets/")
                 .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+    }
+
+    /** Um link de rastreio corrompido continua recusado, mas com a página que explica isso a quem espera a entrega. */
+    @Bean
+    ErrorViewResolver corruptedTrackingLink() {
+        return (request, status, model) -> status == HttpStatus.BAD_REQUEST
+                && String.valueOf(model.get("path")).startsWith("/rastreio/")
+                ? new ModelAndView("forward:/index.html") : null;
     }
 }
