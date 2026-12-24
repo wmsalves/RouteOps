@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyOverview, Delivery, RouteOverview, RoutePlan, StopOverview } from './api/types';
-import { alertsOf, describeMark, formatDelay, isUrgentStop, nextStopIndex, noArrivalsMessage, openRoute, planMarks, routePulse, upcomingArrivals } from './overview';
+import {
+  describeMark, districtOf, failedToReschedule, formatDelay, isUrgentStop, nextStopIndex, openRoute, placeStops, planMarks, positionOf, routeDelay,
+  routePulse, routesByDelay, timedStops, timelineOf,
+} from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -85,48 +88,80 @@ describe('planMarks', () => {
   });
 });
 
-describe('noArrivalsMessage', () => {
-  const late = stop({ late: true });
-  const nothingExpected = 'Nenhuma chegada prevista para o resto do dia.';
-
-  it('avisa quando tudo o que falta está atrasado', () => {
-    expect(noArrivalsMessage(overview(route(stop({ status: 'DELIVERED' }), late), route(late)))).toBe('Todas as paradas restantes estão atrasadas.');
-  });
-
-  it('não fala em atraso sem paradas pendentes nem com uma pendente sem horário', () => {
-    expect(noArrivalsMessage(overview())).toBe(nothingExpected);
-    expect(noArrivalsMessage(overview(route(stop({ status: 'DELIVERED' }))))).toBe(nothingExpected);
-    expect(noArrivalsMessage(overview(route(late, stop({ plannedArrival: null }))))).toBe(nothingExpected);
-  });
-});
-
-describe('upcomingArrivals', () => {
-  it('junta as rotas por horário, sem as paradas atrasadas ou encerradas', () => {
+describe('routesByDelay', () => {
+  it('põe a rota mais atrasada no topo e as encerradas no fim', () => {
+    const named = (driverName: string, ...stops: StopOverview[]) => ({ ...route(...stops), driverName, status: 'IN_PROGRESS' }) as RouteOverview;
     const day = overview(
-      route(stop({ deliveryId: 'tarde', plannedArrival: '15:00:00' }), stop({ deliveryId: 'atrasada', late: true, plannedArrival: '10:00:00' })),
-      route(
-        stop({ deliveryId: 'entregue', status: 'DELIVERED', plannedArrival: '08:00:00' }),
-        stop({ deliveryId: 'cedo', plannedArrival: '12:30:00' }),
-        stop({ deliveryId: 'sem horário', plannedArrival: null }),
-      ),
+      named('encerrada', stop({ status: 'DELIVERED' })), named('no horário', stop({ plannedArrival: '12:00:00' })),
+      named('pouco', stop({ late: true, plannedArrival: '11:00:00' })), named('muito', stop({ late: true, plannedArrival: '09:00:00' })),
     );
-    expect(upcomingArrivals(day, 5).map(({ stop }) => stop.deliveryId)).toEqual(['cedo', 'tarde']);
-    expect(upcomingArrivals(day, 1)).toHaveLength(1);
+    expect(routesByDelay(day).map(({ driverName }) => driverName)).toEqual(['muito', 'pouco', 'no horário', 'encerrada']);
   });
 });
 
-describe('alertsOf', () => {
-  it('avisa uma vez por rota atrasada, a partir da primeira parada', () => {
-    const alerts = alertsOf(overview(route(
-      stop({ status: 'DELIVERED' }), stop({ plannedArrival: '10:40:00', late: true }), stop({ plannedArrival: '11:00:00', late: true }),
-    )));
-    expect(alerts).toMatchObject([{ kind: 'late', stopIndex: 1, minutes: 40 }]);
+describe('routeDelay', () => {
+  const late = (plannedArrival: string | null) => route(stop({ status: 'DELIVERED', plannedArrival: '08:00:00' }), stop({ late: true, plannedArrival }));
+
+  it('conta da primeira parada atrasada', () => {
+    expect(routeDelay(route(stop({ late: true, plannedArrival: '10:40:00' }), stop({ late: true, plannedArrival: '11:00:00' })), '11:20:00')).toBe(40);
   });
 
-  it('para de avisar um insucesso já reagendado', () => {
-    expect(alertsOf(overview(route(stop({ status: 'FAILED' }))))).toHaveLength(1);
-    expect(alertsOf(overview(route(stop({ status: 'FAILED', rescheduled: true }))))).toHaveLength(0);
+  it('não inventa um número sem atraso, sem a hora de agora, sem horário previsto ou com o previsto para depois da meia-noite', () => {
+    expect(routeDelay(route(stop({})), '11:20:00')).toBeNull();
+    expect(routeDelay(late('09:00:00'), null)).toBeNull();
+    expect(routeDelay(late(null), '11:20:00')).toBeNull();
+    expect(routeDelay(late('00:10:00'), '23:50:00')).toBeNull();
   });
+});
+
+it('para de avisar um insucesso já reagendado', () => {
+  expect(failedToReschedule(route(stop({ status: 'FAILED' }), stop({ status: 'FAILED', rescheduled: true }), stop({})))).toBe(1);
+});
+
+describe('timelineOf', () => {
+  const day = (now: string | null, ...times: (string | null)[]) => ({ ...overview(route(...times.map((plannedArrival) => stop({ plannedArrival })))), now });
+
+  it('vai da primeira à última hora do dia, com espaço para o nome da última parada', () => {
+    expect(timelineOf(day('14:49:00', '08:07:00', '15:00:00'))).toMatchObject({ from: 8 * 60, to: 16 * 60, now: 889, step: 60 });
+  });
+
+  it('se estica até a hora de agora e escreve menos horas', () => {
+    expect(timelineOf(day('02:10:00', '08:00:00', '15:00:00'))).toMatchObject({ from: 2 * 60, to: 16 * 60, step: 120 });
+    expect(timelineOf(day('23:50:00', '01:00:00', '15:00:00'))).toMatchObject({ from: 60, to: 25 * 60, step: 180 });
+  });
+
+  it('segue depois da meia-noite em vez de voltar ao começo do dia', () => {
+    const night = timelineOf(day('22:00:00', '21:00:00', '23:30:00', '00:20:00'))!;
+    expect(night).toMatchObject({ from: 21 * 60, to: 26 * 60 });
+    expect(positionOf(night, 24 * 60)).toBe(60);
+  });
+
+  it('não existe sem horários e dispensa a hora de agora', () => {
+    expect(timelineOf(overview())).toBeNull();
+    expect(timelineOf(day('10:00:00', null))).toBeNull();
+    expect(timelineOf(day(null, '09:00:00'))).toMatchObject({ from: 9 * 60, now: null });
+  });
+});
+
+it('afasta as paradas quase no mesmo horário e mede o espaço de cada nome', () => {
+  const close = route(...['09:00:00', '09:00:00', '09:01:00', '10:00:00'].map((plannedArrival) => stop({ plannedArrival })));
+  const placed = placeStops({ from: 8 * 60, to: 12 * 60, ticks: [], step: 60, now: null }, close);
+  expect(placed.map(({ stacked }) => stacked)).toEqual([0, 1, 2, 0]);
+  expect(placed.map(({ room }) => Math.round(room))).toEqual([0, 0, 25, 50]);
+});
+
+it('só conta outro dia quando a rota passa da meia-noite', () => {
+  const at = (...times: string[]) => timedStops(route(...times.map((plannedArrival) => stop({ plannedArrival })))).map(({ minutes }) => minutes);
+  expect(at('23:55:00', '00:10:00', '00:50:00')).toEqual([1435, 1450, 1490]);
+  expect(at('10:50:00', '10:40:00', '11:00:00')).toEqual([650, 640, 660]);
+});
+
+it('tira o bairro do endereço', () => {
+  expect(districtOf('Lourdes, Belo Horizonte')).toBe('Lourdes');
+  expect(districtOf('Rua dos Aimorés, 120, Funcionários, Belo Horizonte')).toBe('Funcionários');
+  expect(districtOf('Av. do Contorno, 900, apto 3 - Savassi, Belo Horizonte - MG, 30110-000')).toBe('Savassi');
+  expect(districtOf('Rua A, 10, Contagem - MG')).toBe('Rua A');
+  expect(districtOf('Rua A')).toBe('Rua A');
 });
 
 it('formata atrasos longos em horas', () => {

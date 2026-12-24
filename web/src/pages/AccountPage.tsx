@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../api/resources';
 import { ErrorMessage, Field, useAction } from '../components/common';
-import { Icon } from '../components/Icon';
 
 export function AccountPage() {
   return (
@@ -23,7 +22,7 @@ function OtherDevicesCard() {
 
   return (
     <section className="card" aria-labelledby="devices-title">
-      <header><span className="tile"><Icon name="logout" /></span><h2 id="devices-title">Outros aparelhos</h2></header>
+      <header><h2 id="devices-title">Outros aparelhos</h2></header>
       <div className="block">
         <p>Entrou em um celular ou computador que não usa mais? Saia de todos, menos deste.</p>
         <p className="muted small">Quem estiver com o sistema aberto perde o acesso em cerca de 10 minutos.</p>
@@ -53,7 +52,7 @@ function PasswordCard() {
 
   return (
     <form className="card" aria-labelledby="account-title" onSubmit={(event) => void submit(event)}>
-      <header><span className="tile"><Icon name="account" /></span><h1 id="account-title">Alterar senha</h1></header>
+      <header><h1 id="account-title">Alterar senha</h1></header>
       <div className="block">
         <Field label="Senha atual">
           <input type="password" required autoComplete="current-password" value={currentPassword}

@@ -8,7 +8,6 @@ import { ErrorMessage, LoadError } from './common';
 import { Icon } from './Icon';
 import { RouteSource } from './RouteSource';
 import { StopNumber, StopPills } from './StopNumber';
-import { VehicleImage } from './VehicleImage';
 
 const RouteMap = lazy(() => import('./RouteMap'));
 
@@ -41,7 +40,6 @@ export function RouteDialog({ route, busy, error, onReschedule, onClose }: Route
             onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
       <div className="route-dialog-body">
         <header>
-          <VehicleImage model={route.vehicleModel} />
           <div>
             <h2 id="route-dialog-title">{route.driverName}</h2>
             <p className="muted">

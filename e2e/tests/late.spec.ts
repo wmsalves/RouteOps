@@ -69,7 +69,7 @@ test('o atraso aparece nas rotas, no mapa e na tela do motorista', async ({ setu
   });
 });
 
-test('o painel diz quando tudo o que falta está atrasado', async ({ setup, open }) => {
+test('o painel mostra o atraso de cada motorista e quando a rota encerra', async ({ setup, open }) => {
   const operator = await setup.account('OPERATOR');
   const office = await open();
   const stop = {
@@ -87,10 +87,10 @@ test('o painel diz quando tudo o que falta está atrasado', async ({ setup, open
     },
   }));
   await signIn(office, operator, 'Painel');
-  await expect(office.getByText('Todas as paradas restantes estão atrasadas.')).toBeVisible();
+  await expect(office.getByRole('button', { name: /Ana.*2 h de atraso.*Rua A, 09:00, Atrasada/ })).toBeVisible();
   stops = [{ ...stop, status: 'DELIVERED', late: false }];
   await office.reload();
-  await expect(office.getByText('Nenhuma chegada prevista para o resto do dia.')).toBeVisible();
+  await expect(office.getByRole('button', { name: /Ana.*Encerrada.*Rua A, 09:00, Entregue/ })).toBeVisible();
 });
 
 test.describe('com o envio lento, a tela Rotas fica onde a pessoa está', () => {

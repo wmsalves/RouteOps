@@ -5,7 +5,7 @@ import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, Deliver
 import { useAuth } from '../auth/AuthContext';
 import { Card } from '../components/Card';
 import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { SignatureImage } from '../components/Signature';
 import { TrackingLink } from '../components/TrackingLink';
 import { deliveryStatusLabels, failureReasonLabels, formatKg, formatMoment, formatTime, priorityLabels } from '../labels';
@@ -17,15 +17,6 @@ const RouteMap = lazy(() => import('../components/RouteMap'));
 
 const PAGE_SIZE = 20;
 const NONE: Delivery[] = [];
-
-const statusIcons: Record<DeliveryStatus, IconName> = {
-  CREATED: 'waiting',
-  PLANNED: 'plan',
-  IN_TRANSIT: 'vehicles',
-  DELIVERED: 'done',
-  FAILED: 'failed',
-  CANCELLED: 'close',
-};
 
 /** Lista de entregas de um lado e a escolhida, ou o cadastro, do outro. */
 export function DeliveriesPage() {
@@ -85,7 +76,7 @@ export function DeliveriesPage() {
       {deliveries.data && (
         <div className={`split split-wide${chosen || editing ? ' split-open' : ''}`}>
           <div className="split-list">
-            <Card icon="deliveries" title={status === '' ? 'Todas as entregas' : deliveryStatusLabels[status]}
+            <Card title={status === '' ? 'Todas as entregas' : deliveryStatusLabels[status]}
                   aside={<span className="pill">{deliveries.data.totalElements}</span>}>
               {/* Durante a troca de filtro, ou se ela falhar, a lista ainda é a anterior e não diz nada sobre o novo. */}
               {list.length === 0 && !deliveries.loading && !deliveries.error && (status !== '' || onlyUrgent
@@ -102,7 +93,7 @@ export function DeliveriesPage() {
                     <strong>{delivery.description}</strong><span className="muted small">{delivery.deliveryAddress}</span>
                   </span>
                   {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
-                  <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} icon={statusIcons[delivery.status]} />
+                  <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
                   <span className={`delivery-limit${isFinished(delivery.status) ? ' muted' : ''}`}>Até {formatTime(delivery.windowEnd)}</span>
                   <Icon name="next" />
                 </button>
@@ -151,7 +142,7 @@ function DeliveryDetailsCard({ delivery, onBack, onEdit, onChanged }: {
       <header>
         <h2 id="delivery-details-title">{delivery.description}</h2>
         {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
-        <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} icon={statusIcons[delivery.status]} />
+        <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
       </header>
       <ErrorMessage message={action.error} />
       <LoadError loads={[depot]} />
@@ -260,7 +251,6 @@ function DeliveryForm({ delivery, onClose, onSaved }: {
   return (
     <form className="card split-detail delivery-form" aria-labelledby="delivery-form-title" onSubmit={(event) => void submit(event)}>
       <header>
-        <span className="tile"><Icon name="deliveries" /></span>
         <h2 id="delivery-form-title">{delivery ? 'Editar entrega' : 'Nova entrega'}</h2>
       </header>
       <div className="block form-grid">

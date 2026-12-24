@@ -7,14 +7,15 @@ import { routeLine } from '../rules';
 import { useAsync } from '../useAsync';
 import { depotMarker, streetTiles, textContent } from './streets';
 
+/** Só o que ainda pede atenção fica escuro. A etiqueta do motorista é que diz quem está atrasado. */
 const COLORS: Record<RoutePulse, string> = {
-  'on-time': '#ff6a13',
-  late: '#b4232f',
-  waiting: '#667085',
-  finished: '#1f7a4d',
+  'on-time': '#171717',
+  late: '#171717',
+  waiting: '#171717',
+  finished: '#8a8a8a',
 };
 
-const LATE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a3a00" stroke-width="2.4" '
+const LATE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ff9a5c" stroke-width="2.4" '
   + 'stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></svg>';
 
 interface DayMapProps {
@@ -106,7 +107,6 @@ export default function DayMap({ routes, onOpen }: DayMapProps) {
       const target = deliveries.find((delivery) => delivery.id === route.stops[next]?.deliveryId);
       if (!target) continue;
       const label = document.createElement('span');
-      label.style.setProperty('--route', color);
       label.textContent = route.driverName.split(' ')[0];
       if (pulse === 'late') label.insertAdjacentHTML('afterbegin', LATE_ICON);
       L.marker([target.deliveryLatitude, target.deliveryLongitude], {

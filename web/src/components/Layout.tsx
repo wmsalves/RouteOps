@@ -12,7 +12,7 @@ function Item({ to, icon, children }: { to: string; icon: IconName; children: st
 const REGISTRY_PATHS = ['/motoristas', '/veiculos', '/usuarios'];
 
 /**
- * No computador, um menu lateral com tudo à vista. No celular, uma barra no pé da tela com cinco itens: os cadastros,
+ * No computador, um trilho de ícones com nome e tudo à vista. No celular, uma barra no pé da tela com cinco itens: os cadastros,
  * que se usam menos, ficam atrás de "Mais".
  */
 function Navigation({ admin }: { admin: boolean }) {
