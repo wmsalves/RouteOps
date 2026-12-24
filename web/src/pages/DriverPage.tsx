@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, FailureReason, RoutePlan } from '../api/types';
 import { Card, ProgressTrack, RowText } from '../components/Card';
@@ -6,6 +6,7 @@ import { ErrorMessage, Field, StatusBadge, useAction } from '../components/commo
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { SignaturePad } from '../components/Signature';
+import { closedStopNotice, describeDriverError, DRIVER_TIMEOUT_MS, type StopAttempt } from '../driver';
 import { deliveryStatusLabels, failureReasonLabels, formatDate, formatKg, formatKm, formatLongDate, formatTime, routePlanStatusLabels } from '../labels';
 import { currentPlan, isFinished } from '../rules';
 import { useAsync } from '../useAsync';
@@ -15,22 +16,41 @@ const PLANS_SHOWN = 20;
 
 /** Tela do motorista: uma parada por vez, com botões que dão para tocar com o polegar. */
 export function DriverPage() {
-  const plans = useAsync(() => api.listRoutePlans(0, PLANS_SHOWN), []);
+  const plans = useAsync((updating) => api.listRoutePlans(0, PLANS_SHOWN, updating ? DRIVER_TIMEOUT_MS : undefined), []);
+  /** A rota mudou, mas a lista não pôde ser lida de novo: pode haver outra rota que a tela não conhece. */
+  const [outdated, setOutdated] = useState(false);
   const all = plans.data?.content ?? [];
   const current = currentPlan(all);
   const others = all.filter((plan) => plan !== current && plan.status !== 'CANCELLED');
 
+  async function changePlan(id: string, change: 'start' | 'complete') {
+    setOutdated(false);
+    let recorded = false;
+    try {
+      const changed = await api.runRoutePlanAction(id, change, DRIVER_TIMEOUT_MS);
+      recorded = true;
+      // Se a próxima leitura falhar, a tela segue com o que a API já gravou, e não com o botão antigo.
+      plans.setData((page) => page && { ...page, content: page.content.map((plan) => (plan.id === id ? changed : plan)) });
+    } finally {
+      const updated = await plans.reload();
+      // Quando o próprio envio falhou, o erro dele já aparece junto do botão.
+      setOutdated(recorded && !updated);
+    }
+  }
+
   return (
     <div className="driver">
       <h1 className="visually-hidden">Minha rota</h1>
-      <ErrorMessage message={plans.error} />
-      {!plans.data && plans.loading && <div className="card skeleton" aria-label="Carregando a rota" role="status" />}
-      {plans.data && !current && (
+      {!plans.data && <ErrorMessage message={plans.error} />}
+      {!current && plans.loading && <div className="card skeleton" aria-label="Carregando a rota" role="status" />}
+      {outdated && <ErrorMessage message="Não deu para atualizar. Recarregue a página." />}
+      {/* Concluída a rota, só a leitura seguinte diz se há outra. */}
+      {plans.data && !current && !plans.loading && !plans.error && (
         <Card icon="routes" title="Minha rota">
           <p className="block">Nenhuma rota aberta. Quando a operação planejar a próxima, ela aparece aqui.</p>
         </Card>
       )}
-      {current && <CurrentRoute key={current.id} plan={current} onChanged={plans.reload} />}
+      {current && <CurrentRoute key={current.id} plan={current} onChange={(change) => changePlan(current.id, change)} />}
       {others.length > 0 && (
         <Card icon="waiting" title="Outras rotas">
           {others.map((plan) => (
@@ -47,9 +67,10 @@ export function DriverPage() {
   );
 }
 
-function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => Promise<void> }) {
-  const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
-  const action = useAction();
+function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 'start' | 'complete') => Promise<void> }) {
+  const deliveries = useAsync((updating) => api.routePlanDeliveries(plan.id, updating ? DRIVER_TIMEOUT_MS : undefined), [plan.id, plan.version]);
+  const stopAction = useAction(describeDriverError);
+  const [attempt, setAttempt] = useState<StopAttempt | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(false);
 
@@ -63,24 +84,36 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
   const next = open.find(({ delivery }) => delivery.id === chosenId) ?? open[0];
   const later = started ? open.filter((stop) => stop !== next) : open;
 
-  async function closeStop(operation: () => Promise<unknown>) {
-    if (await action.run(operation)) setChosenId(null);
-    // Mesmo com erro: a operação pode ter mudado a parada enquanto a tela estava aberta.
-    await deliveries.reload();
-  }
+  const notice = closedStopNotice(deliveries.data ?? [], attempt);
 
-  async function changePlan(planAction: 'start' | 'complete') {
-    await action.run(() => api.runRoutePlanAction(plan.id, planAction));
-    await onChanged();
+  // O formulário que estava aberto pode ter deixado a página rolada, com o aviso fora da tela.
+  useEffect(() => {
+    if (notice) window.scrollTo({ top: 0 });
+  }, [notice]);
+
+  async function closeStop(tried: StopAttempt, operation: () => Promise<Delivery>) {
+    setAttempt(tried);
+    await stopAction.run(async () => {
+      try {
+        const closed = await operation();
+        // Se a conexão cair antes da próxima leitura, a parada já registrada não volta a aparecer como aberta.
+        deliveries.setData((list) => list && list.map((delivery) => (delivery.id === closed.id ? closed : delivery)));
+      } finally {
+        // Mesmo com erro: a parada pode ter sido registrada sem a resposta chegar, ou a operação pode tê-la mudado.
+        await deliveries.reload();
+      }
+    });
   }
 
   function choose(id: string) {
+    setAttempt(null);
     setChosenId(id);
     window.scrollTo({ top: 0 });
   }
 
   return (
     <>
+      {notice && <p className="notice" role="status">{notice}</p>}
       <Card icon="vehicles" title="Minha rota" aside={<span className="pill">{formatLongDate(plan.plannedDate)}</span>}>
         <div className="block">
           <div className="line">
@@ -96,24 +129,24 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
         {showMap && deliveries.data && <RouteOnMap planId={plan.id} stops={deliveries.data} />}
       </Card>
 
-      <ErrorMessage message={deliveries.error ?? action.error} />
+      {!deliveries.data && <ErrorMessage message={deliveries.error} />}
 
       {!started && (
-        <button type="button" className="primary driver-action" disabled={action.busy} onClick={() => void changePlan('start')}>
-          Iniciar rota
-        </button>
+        <PlanAction label="Iniciar rota" run={() => onChange('start')} />
       )}
       {started && next && (
-        <NextStop key={next.delivery.id} {...next} busy={action.busy}
-                  onDelivered={(receivedBy, signature) => void closeStop(() => api.deliverDelivery(next.delivery.id, receivedBy, signature))}
-                  onFailed={(reason) => void closeStop(() => api.failDelivery(next.delivery.id, reason))} />
+        <NextStop key={next.delivery.id} {...next} busy={stopAction.busy}
+                  sending={stopAction.busy && attempt?.deliveryId === next.delivery.id}
+                  error={attempt?.deliveryId === next.delivery.id ? stopAction.error : null} onBack={() => setAttempt(null)}
+                  onDelivered={(receivedBy, signature) => void closeStop({ deliveryId: next.delivery.id, status: 'DELIVERED' },
+                    () => api.deliverDelivery(next.delivery.id, receivedBy, signature, DRIVER_TIMEOUT_MS))}
+                  onFailed={(reason) => void closeStop({ deliveryId: next.delivery.id, status: 'FAILED', reason },
+                    () => api.failDelivery(next.delivery.id, reason, DRIVER_TIMEOUT_MS))} />
       )}
       {started && deliveries.data && !next && (
         <Card icon="done" title="Todas as paradas encerradas">
           <p className="block">Conclua a rota para avisar a operação e liberar o veículo.</p>
-          <button type="button" className="primary driver-action" disabled={action.busy} onClick={() => void changePlan('complete')}>
-            Concluir rota
-          </button>
+          <PlanAction label="Concluir rota" run={() => onChange('complete')} />
         </Card>
       )}
 
@@ -130,7 +163,9 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
               </>
             );
             return started ? (
-              <button key={delivery.id} type="button" className="row" title="Atender esta parada agora" onClick={() => choose(delivery.id)}>
+              // Trocar de parada durante o envio esconderia o resultado dele.
+              <button key={delivery.id} type="button" className="row" title="Atender esta parada agora" disabled={stopAction.busy}
+                      onClick={() => choose(delivery.id)}>
                 {content}
               </button>
             ) : <div key={delivery.id} className="row">{content}</div>;
@@ -154,6 +189,29 @@ function CurrentRoute({ plan, onChanged }: { plan: RoutePlan; onChanged: () => P
   );
 }
 
+/** Cada botão guarda o próprio erro, para a falha de um não aparecer junto do outro. */
+function PlanAction({ label, run }: { label: string; run: () => Promise<void> }) {
+  const action = useAction(describeDriverError);
+  return (
+    <div className="driver-plan-action">
+      <ErrorMessage message={action.error} />
+      <button type="button" className="primary driver-action" disabled={action.busy} onClick={() => void action.run(run)}>
+        {action.busy ? 'Enviando…' : label}
+      </button>
+    </div>
+  );
+}
+
+/** Explica por que a parada ainda não pode ser confirmada. Só aparece se demorar, para não piscar a cada parada. */
+function UpdatingHint() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return visible ? <p className="wide" role="status">Atualizando as paradas. Aguarde para confirmar esta.</p> : null;
+}
+
 function RouteOnMap({ planId, stops }: { planId: string; stops: Delivery[] }) {
   const depot = useAsync(() => api.depot(), []);
   const path = useAsync(() => api.routePlanPath(planId), [planId]);
@@ -173,15 +231,27 @@ interface NextStopProps {
   position: number;
   arrival: string | null;
   busy: boolean;
+  /** Falso quando o envio em andamento é o da parada anterior. */
+  sending: boolean;
+  error: string | null;
+  onBack: () => void;
   onDelivered: (receivedBy: string, signature: string | null) => void;
   onFailed: (reason: FailureReason) => void;
 }
 
-function NextStop({ delivery, position, arrival, busy, onDelivered, onFailed }: NextStopProps) {
+function NextStop({ delivery, position, arrival, busy, sending, error, onBack, onDelivered, onFailed }: NextStopProps) {
   // Encerrar uma parada não tem volta, por isso um toque só não basta.
   const [closing, setClosing] = useState<'delivered' | 'failed' | null>(null);
   const [receivedBy, setReceivedBy] = useState('');
   const [signature, setSignature] = useState('');
+  const [reason, setReason] = useState<FailureReason | null>(null);
+  const updating = busy && !sending;
+
+  function back() {
+    setClosing(null);
+    setReason(null);
+    onBack();
+  }
 
   return (
     <Card icon="plan" title="Próxima parada" className="next-stop" aside={delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}>
@@ -198,6 +268,7 @@ function NextStop({ delivery, position, arrival, busy, onDelivered, onFailed }: 
       </div>
       {closing === null && (
         <div className="next-stop-actions">
+          {updating && <UpdatingHint />}
           <a className="button wide" target="_blank" rel="noreferrer"
              href={`https://www.google.com/maps/dir/?api=1&destination=${delivery.deliveryLatitude},${delivery.deliveryLongitude}`}>
             <Icon name="navigate" />Abrir no GPS
@@ -216,18 +287,27 @@ function NextStop({ delivery, position, arrival, busy, onDelivered, onFailed }: 
             </Field>
             <SignaturePad path={signature} onChange={setSignature} />
           </div>
-          <button type="submit" className="primary" disabled={busy}>Confirmar</button>
-          <button type="button" disabled={busy} onClick={() => setClosing(null)}>Voltar</button>
+          <ErrorMessage message={error} />
+          {updating && <UpdatingHint />}
+          <button type="submit" className="primary" disabled={busy}>{sending ? 'Enviando…' : 'Confirmar'}</button>
+          <button type="button" disabled={busy} onClick={back}>Voltar</button>
         </form>
       )}
       {closing === 'failed' && (
-        <div className="next-stop-actions" role="group" aria-label="Motivo do insucesso">
+        <form className="next-stop-actions" aria-label="Motivo do insucesso"
+              onSubmit={(event) => { event.preventDefault(); if (reason) onFailed(reason); }}>
           <p className="wide">Por que não foi possível entregar?</p>
-          {(Object.entries(failureReasonLabels) as [FailureReason, string][]).map(([reason, label]) => (
-            <button key={reason} type="button" disabled={busy} onClick={() => onFailed(reason)}>{label}</button>
+          {(Object.entries(failureReasonLabels) as [FailureReason, string][]).map(([value, label]) => (
+            <label key={value} className="row choice">
+              <input type="radio" name="failure-reason" disabled={busy} checked={reason === value} onChange={() => setReason(value)} />
+              {label}
+            </label>
           ))}
-          <button type="button" className="link wide" disabled={busy} onClick={() => setClosing(null)}>Voltar</button>
-        </div>
+          <ErrorMessage message={error} />
+          {updating && <UpdatingHint />}
+          <button type="submit" className="primary" disabled={busy || !reason}>{sending ? 'Enviando…' : 'Confirmar'}</button>
+          <button type="button" disabled={busy} onClick={back}>Voltar</button>
+        </form>
       )}
     </Card>
   );

@@ -45,11 +45,11 @@ export const api = {
     request<Delivery>('/api/v1/deliveries', { method: 'POST', body: details }),
   updateDelivery: (id: string, details: DeliveryDetails, version: number) =>
     request<Delivery>(`/api/v1/deliveries/${id}`, { method: 'PUT', body: { ...details, version } }),
-  deliverDelivery: (id: string, receivedBy: string, signature: string | null = null) =>
-    request<Delivery>(`/api/v1/deliveries/${id}/deliver`, { method: 'POST', body: { receivedBy, signature } }),
+  deliverDelivery: (id: string, receivedBy: string, signature: string | null = null, timeoutMs?: number) =>
+    request<Delivery>(`/api/v1/deliveries/${id}/deliver`, { method: 'POST', body: { receivedBy, signature }, timeoutMs }),
   cancelDelivery: (id: string) => request<Delivery>(`/api/v1/deliveries/${id}/cancel`, { method: 'POST' }),
-  failDelivery: (id: string, reason: FailureReason) =>
-    request<Delivery>(`/api/v1/deliveries/${id}/fail`, { method: 'POST', body: { reason } }),
+  failDelivery: (id: string, reason: FailureReason, timeoutMs?: number) =>
+    request<Delivery>(`/api/v1/deliveries/${id}/fail`, { method: 'POST', body: { reason }, timeoutMs }),
   rescheduleDelivery: (id: string) => request<Delivery>(`/api/v1/deliveries/${id}/reschedule`, { method: 'POST' }),
   /** Percorre todas as páginas: uma entrega antiga na fila não pode ficar fora do planejamento. */
   allWaitingDeliveries: async (): Promise<Delivery[]> => {
@@ -75,11 +75,12 @@ export const api = {
   createVehicle: (body: { plate: string; model: string; capacityKg: number }) =>
     request<Vehicle>('/api/v1/vehicles', { method: 'POST', body }),
 
-  listRoutePlans: (page = 0, size = 20) =>
-    request<Page<RoutePlan>>(`/api/v1/route-plans${queryString({ page, size })}`),
+  listRoutePlans: (page = 0, size = 20, timeoutMs?: number) =>
+    request<Page<RoutePlan>>(`/api/v1/route-plans${queryString({ page, size })}`, { timeoutMs }),
   createRoutePlan: (body: { driverId: string; vehicleId: string; plannedDate: string; deliveryIds: string[] }) =>
     request<RoutePlan>('/api/v1/route-plans', { method: 'POST', body }),
-  routePlanDeliveries: (id: string) => request<Delivery[]>(`/api/v1/route-plans/${id}/deliveries`),
+  routePlanDeliveries: (id: string, timeoutMs?: number) =>
+    request<Delivery[]>(`/api/v1/route-plans/${id}/deliveries`, { timeoutMs }),
   routePlanPath: (id: string) => request<RoutePath>(`/api/v1/route-plans/${id}/path`),
   routePath: (deliveryIds: string[]) =>
     request<RoutePath>('/api/v1/route-plans/paths', { method: 'POST', body: { deliveryIds } }),
@@ -87,8 +88,8 @@ export const api = {
     request<RouteEstimate>('/api/v1/route-plans/estimates', { method: 'POST', body: { deliveryIds } }),
   suggestRouteOrder: (deliveryIds: string[]) =>
     request<RouteSuggestion>('/api/v1/route-plans/route-suggestions', { method: 'POST', body: { deliveryIds } }),
-  runRoutePlanAction: (id: string, action: 'start' | 'complete' | 'cancel') =>
-    request<RoutePlan>(`/api/v1/route-plans/${id}/${action}`, { method: 'POST' }),
+  runRoutePlanAction: (id: string, action: 'start' | 'complete' | 'cancel', timeoutMs?: number) =>
+    request<RoutePlan>(`/api/v1/route-plans/${id}/${action}`, { method: 'POST', timeoutMs }),
 
   createUser: (body: { email: string; password: string; role: Role }) =>
     request<User>('/api/v1/users', { method: 'POST', body }),

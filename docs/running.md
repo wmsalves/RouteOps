@@ -75,6 +75,7 @@ The vehicle illustrations are original work, modelled in code with [three.js](ht
 
 - An operator plans a route, the driver delivers with a name and a signature, and the recipient sees the result on the tracking link.
 - A failed delivery is rescheduled, and the recipient follows the new attempt on the same link.
+- A driver without connection sees the error next to the button, and trying again never records a stop twice.
 - A session renews itself when its access is refused, and ends on sign-out.
 - A deactivated user loses access.
 

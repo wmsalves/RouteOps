@@ -265,14 +265,16 @@ a.row:hover, button.row:hover:not(:disabled) { background: var(--surface-soft); 
 .row .tile-done { background: #e0f4e9; color: #14603f; }
 .driver-map-toggle { width: 100%; margin-top: 0.5rem; border: 0; border-radius: 14px; }
 .driver .map-section { margin-top: 0.5rem; }
+.driver-plan-action { display: grid; gap: 0.5rem; }
 .driver-action { width: 100%; min-height: 56px; border-radius: 16px; font-size: 1.1rem; }
-.block + .driver-action { margin-top: 0.6rem; }
+.block + .driver-plan-action { margin-top: 0.6rem; }
 .next-stop .block { display: grid; gap: 0.3rem; }
 .next-stop-title { display: flex; align-items: center; gap: 0.7rem; }
 .next-stop-title h3 { flex: 1; min-width: 0; font-size: 1.2rem; }
 .next-stop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.6rem; }
 .next-stop-actions > .wide { grid-column: 1 / -1; }
 .next-stop-actions > p { padding: 0.2rem 0.4rem; font-weight: 600; }
+.next-stop-actions .row { min-height: 56px; margin: 0; padding-right: 0.5rem; font-weight: 600; line-height: 1.25; }
 .next-stop-actions button:not(.link), .next-stop-actions .button { min-height: 56px; border-radius: 16px; font-size: 1.05rem; }
 
 /* Lista de um lado e o item escolhido do outro. No celular, um de cada vez. */
