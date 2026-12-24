@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { api } from '../api/resources';
 import type { RouteOverview } from '../api/types';
 import { failureReasonLabels, formatKm, formatTime } from '../labels';
-import { deliveredCount, stopState, stopStateLabels } from '../overview';
+import { deliveredCount, stopMarks, stopState, stopStateLabels } from '../overview';
 import { useAsync } from '../useAsync';
 import { ErrorMessage } from './common';
 import { Icon } from './Icon';
 import { RouteSource } from './RouteSource';
+import { StopNumber, StopPills } from './StopNumber';
 import { VehicleImage } from './VehicleImage';
 
 const RouteMap = lazy(() => import('./RouteMap'));
@@ -28,6 +29,8 @@ export function RouteDialog({ route, busy, error, onReschedule, onClose }: Route
   }, [route.planId]);
   // Separado do restante para o mapa aparecer com linhas retas enquanto o trajeto não chega.
   const path = useAsync(() => api.routePlanPath(route.planId), [route.planId]);
+
+  const marks = useMemo(() => stopMarks(route.status, route.stops), [route]);
 
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
@@ -55,24 +58,26 @@ export function RouteDialog({ route, busy, error, onReschedule, onClose }: Route
           <div className="map-section">
             {map.data ? (
               <Suspense fallback={<div className="route-map" />}>
-                <RouteMap depot={map.data.depot} stops={map.data.deliveries} path={path.data} />
+                <RouteMap depot={map.data.depot} stops={map.data.deliveries} path={path.data} marks={marks} />
               </Suspense>
             ) : <div className="route-map" />}
             <p className="muted small"><RouteSource path={path.data} /></p>
           </div>
           <ol className="day-stops">
+            {/* O atraso aparece no selo, ao lado da situação da entrega. */}
             {route.stops.map((stop, index) => {
-              const state = stopState(stop);
+              const mark = marks[stop.deliveryId];
               return (
                 <li key={stop.deliveryId}>
-                  <span className={`stop-number fill-${state}`}>{index + 1}</span>
+                  <StopNumber position={index + 1} mark={mark} />
                   <div className="stop-text">
                     <strong>{stop.description}</strong>
                     <span className="muted">{stop.address}</span>
-                    <span className={state === 'late' || state === 'failed' ? 'late-text' : 'muted'}>
-                      {stop.failureReason ? failureReasonLabels[stop.failureReason] : stopStateLabels[state]}
+                    <span className={mark.state === 'failed' ? 'late-text' : 'muted'}>
+                      {stop.failureReason ? failureReasonLabels[stop.failureReason] : stopStateLabels[stopState({ ...stop, late: false })]}
                       {stop.plannedArrival && `, previsão ${formatTime(stop.plannedArrival)}`}
                     </span>
+                    <StopPills mark={mark} />
                     {stop.status === 'FAILED' && !stop.rescheduled && (
                       <button type="button" disabled={busy} onClick={() => onReschedule(stop.deliveryId)}>Reagendar</button>
                     )}

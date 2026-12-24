@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { DailyOverview, RouteOverview } from '../api/types';
@@ -6,12 +6,13 @@ import { Card, ProgressTrack, RowText } from '../components/Card';
 import { ErrorMessage, useAction } from '../components/common';
 import { Icon } from '../components/Icon';
 import { RouteDialog } from '../components/RouteDialog';
+import { LatePill } from '../components/StopNumber';
 import { VehicleImage } from '../components/VehicleImage';
 import { failureReasonLabels, formatLongDate, formatTime } from '../labels';
 import {
-  alertsOf, deliveredCount, formatDelay, pendingCount, routePulse, routePulseLabels, upcomingArrivals, type Alert, type Arrival,
+  alertsOf, deliveredCount, formatDelay, noArrivalsMessage, pendingCount, routePulse, routePulseLabels, upcomingArrivals, type Alert, type Arrival,
 } from '../overview';
-import { useAsync } from '../useAsync';
+import { useAsync, useInterval } from '../useAsync';
 
 const DayMap = lazy(() => import('../components/DayMap'));
 
@@ -24,10 +25,7 @@ export function DashboardPage() {
   const action = useAction();
   const reload = overview.reload;
 
-  useEffect(() => {
-    const timer = setInterval(() => void reload(), REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [reload]);
+  useInterval(() => void reload(), REFRESH_INTERVAL_MS);
 
   async function reschedule(deliveryId: string) {
     await action.run(() => api.rescheduleDelivery(deliveryId));
@@ -48,7 +46,7 @@ export function DashboardPage() {
             <Today day={day} />
             <Alerts alerts={alertsOf(day)} onOpen={setOpenPlanId} />
           </div>
-          <Arrivals arrivals={upcomingArrivals(day, ARRIVALS_SHOWN)} onOpen={setOpenPlanId} />
+          <Arrivals arrivals={upcomingArrivals(day, ARRIVALS_SHOWN)} emptyMessage={noArrivalsMessage(day)} onOpen={setOpenPlanId} />
           <Routes routes={day.routes} onOpen={setOpenPlanId} />
         </div>
       )}
@@ -92,10 +90,10 @@ function Today({ day }: { day: DailyOverview }) {
   );
 }
 
-function Arrivals({ arrivals, onOpen }: { arrivals: Arrival[]; onOpen: (planId: string) => void }) {
+function Arrivals({ arrivals, emptyMessage, onOpen }: { arrivals: Arrival[]; emptyMessage: string; onOpen: (planId: string) => void }) {
   return (
     <Card icon="late" title="Próximas chegadas" className="arrivals">
-      {arrivals.length === 0 && <p className="block muted">Nenhuma chegada prevista para o resto do dia.</p>}
+      {arrivals.length === 0 && <p className="block muted">{emptyMessage}</p>}
       <ol>
         {arrivals.map(({ route, stop }) => (
           <li key={stop.deliveryId}>
@@ -167,7 +165,7 @@ function Routes({ routes, onOpen }: { routes: RouteOverview[]; onOpen: (planId: 
                 <span className="track" aria-hidden="true">
                   <span className="track-fill" style={{ width: `${(deliveredCount(route) / route.stops.length) * 100}%` }} />
                 </span>
-                <span className={`pill pill-${pulse}`}>{routePulseLabels[pulse]}</span>
+                {pulse === 'late' ? <LatePill /> : <span className={`pill pill-${pulse}`}>{routePulseLabels[pulse]}</span>}
               </button>
             );
           })}

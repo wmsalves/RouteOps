@@ -19,10 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,9 +30,6 @@ import java.util.stream.Collectors;
 
 @Service
 public class DailyOverviewService {
-
-    /** Evita acusar atraso por uma diferença que a própria estimativa de horário já tem. */
-    private static final Duration LATE_TOLERANCE = Duration.ofMinutes(15);
 
     private final RoutePlanRepository repository;
     private final DeliveryService deliveryService;
@@ -57,7 +52,7 @@ public class DailyOverviewService {
     /** Sem data, usa o dia de hoje no fuso da operação. */
     @Transactional(readOnly = true)
     public DailyOverview get(Optional<LocalDate> requestedDate) {
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), settings.timeZone()).truncatedTo(ChronoUnit.MINUTES);
+        LocalDateTime now = settings.now(clock);
         LocalDate date = requestedDate.orElse(now.toLocalDate());
 
         List<RoutePlan> plans = repository.findByPlannedDate(date).stream()
@@ -82,12 +77,9 @@ public class DailyOverviewService {
     }
 
     private static StopOverview toStop(PlannedStop stop, Delivery delivery, LocalDate date, LocalDateTime now) {
-        boolean late = !delivery.getStatus().isFinished()
-                && stop.plannedArrival() != null
-                && now.isAfter(date.atTime(stop.plannedArrival()).plus(LATE_TOLERANCE));
         return new StopOverview(delivery.getId(), delivery.getDetails().description(),
-                delivery.getDetails().address(), stop.plannedArrival(), delivery.getStatus(), late,
-                delivery.getFailureReason(), delivery.getRescheduledAs() != null);
+                delivery.getDetails().address(), stop.plannedArrival(), delivery.getStatus(),
+                stop.isLate(delivery.getStatus(), date, now), delivery.getFailureReason(), delivery.getRescheduledAs() != null);
     }
 
     private long countWaiting(DeliveryPriority priority) {

@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+/** Repete a ação enquanto a tela está aberta. */
+export function useInterval(action: () => void, milliseconds: number) {
+  const latest = useRef(action);
+  latest.current = action;
+
+  useEffect(() => {
+    const timer = setInterval(() => latest.current(), milliseconds);
+    return () => clearInterval(timer);
+  }, [milliseconds]);
+}
+
 /** `load` recebe verdadeiro quando já há dados na tela, ou seja, quando está só atualizando. */
 export function useAsync<T>(load: (updating: boolean) => Promise<T>, dependencies: unknown[]) {
   const [data, setData] = useState<T | null>(null);

@@ -32,10 +32,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -247,6 +251,26 @@ public class RoutePlanService {
     @Transactional(readOnly = true)
     public List<Delivery> deliveriesOf(UUID id, Optional<UUID> driverUserId) {
         return deliveryService.getAll(get(id, driverUserId).getDeliveryIds());
+    }
+
+    /**
+     * Entregas atrasadas de cada plano, pela mesma regra do painel. Planos encerrados ficam de fora: as entregas de um
+     * plano cancelado podem estar em outro.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<UUID>> lateDeliveriesOf(List<RoutePlan> plans) {
+        List<RoutePlan> openPlans = plans.stream().filter(plan -> plan.getStatus().isOpen()).toList();
+        if (openPlans.isEmpty()) {
+            return Map.of();
+        }
+        LocalDateTime now = settings.now(clock);
+        Map<UUID, DeliveryStatus> statuses = deliveryService
+                .getAll(openPlans.stream().flatMap(plan -> plan.getDeliveryIds().stream()).distinct().toList()).stream()
+                .collect(Collectors.toMap(Delivery::getId, Delivery::getStatus));
+        return openPlans.stream().collect(Collectors.toMap(RoutePlan::getId, plan -> plan.getStops().stream()
+                .filter(stop -> stop.isLate(statuses.get(stop.deliveryId()), plan.getPlannedDate(), now))
+                .map(PlannedStop::deliveryId)
+                .collect(Collectors.toSet())));
     }
 
     @Transactional(readOnly = true)

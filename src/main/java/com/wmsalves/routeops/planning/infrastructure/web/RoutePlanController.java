@@ -7,7 +7,6 @@ import com.wmsalves.routeops.planning.application.RoadNetwork.RoadPath;
 import com.wmsalves.routeops.planning.application.RouteEstimate;
 import com.wmsalves.routeops.planning.application.RoutePlanService;
 import com.wmsalves.routeops.planning.application.RouteSuggestion;
-import com.wmsalves.routeops.planning.domain.model.PlannedStop;
 import com.wmsalves.routeops.planning.domain.model.RoutePlan;
 import com.wmsalves.routeops.planning.domain.model.RoutePlanStatus;
 import com.wmsalves.routeops.shared.infrastructure.web.PageResponse;
@@ -20,6 +19,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +33,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -57,7 +60,7 @@ public class RoutePlanController {
             @ApiResponse(responseCode = "409", description = "Delivery not available, driver or vehicle busy, overload or late arrival")
     })
     RoutePlanResponse create(@Valid @RequestBody CreateRoutePlanRequest request) {
-        return RoutePlanResponse.from(service.create(new CreateRoutePlanCommand(request.driverId(),
+        return respond(service.create(new CreateRoutePlanCommand(request.driverId(),
                 request.vehicleId(), request.plannedDate(), request.deliveryIds())));
     }
 
@@ -66,14 +69,16 @@ public class RoutePlanController {
     PageResponse<RoutePlanResponse> list(@RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "20") int size,
                                          @Parameter(hidden = true) Authentication authentication) {
-        return PageResponse.from(service.list(AuthenticatedDriver.userIdOf(authentication),
-                PageResponse.newestFirst(page, size)), RoutePlanResponse::from);
+        Page<RoutePlan> plans = service.list(AuthenticatedDriver.userIdOf(authentication),
+                PageResponse.newestFirst(page, size));
+        Map<UUID, Set<UUID>> late = service.lateDeliveriesOf(plans.getContent());
+        return PageResponse.from(plans, plan -> RoutePlanResponse.from(plan, late));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a route plan by ID; drivers can read only their own")
     RoutePlanResponse get(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
-        return RoutePlanResponse.from(service.get(id, AuthenticatedDriver.userIdOf(authentication)));
+        return respond(service.get(id, AuthenticatedDriver.userIdOf(authentication)));
     }
 
     @GetMapping("/{id}/deliveries")
@@ -126,7 +131,7 @@ public class RoutePlanController {
             @ApiResponse(responseCode = "409", description = "Route plan is not in PLANNED")
     })
     RoutePlanResponse start(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
-        return RoutePlanResponse.from(service.start(id, AuthenticatedDriver.userIdOf(authentication)));
+        return respond(service.start(id, AuthenticatedDriver.userIdOf(authentication)));
     }
 
     @PostMapping("/{id}/complete")
@@ -137,7 +142,7 @@ public class RoutePlanController {
             @ApiResponse(responseCode = "409", description = "Plan not in progress or deliveries still open")
     })
     RoutePlanResponse complete(@PathVariable UUID id, @Parameter(hidden = true) Authentication authentication) {
-        return RoutePlanResponse.from(service.complete(id, AuthenticatedDriver.userIdOf(authentication)));
+        return respond(service.complete(id, AuthenticatedDriver.userIdOf(authentication)));
     }
 
     @PostMapping("/{id}/cancel")
@@ -148,7 +153,11 @@ public class RoutePlanController {
             @ApiResponse(responseCode = "409", description = "Plan already started or deliveries in transit")
     })
     RoutePlanResponse cancel(@PathVariable UUID id) {
-        return RoutePlanResponse.from(service.cancel(id));
+        return respond(service.cancel(id));
+    }
+
+    private RoutePlanResponse respond(RoutePlan plan) {
+        return RoutePlanResponse.from(plan, service.lateDeliveriesOf(List.of(plan)));
     }
 
     public record CreateRoutePlanRequest(
@@ -171,14 +180,20 @@ public class RoutePlanController {
         }
     }
 
+    public record StopResponse(UUID deliveryId, LocalTime plannedArrival, boolean late) {
+    }
+
     public record RoutePlanResponse(UUID id, UUID driverId, UUID vehicleId, LocalDate plannedDate,
-                                    List<UUID> deliveryIds, List<PlannedStop> stops, Double distanceKm,
+                                    List<UUID> deliveryIds, List<StopResponse> stops, Double distanceKm,
                                     RoutePlanStatus status, Instant createdAt, Instant updatedAt, Long version) {
 
-        static RoutePlanResponse from(RoutePlan plan) {
+        static RoutePlanResponse from(RoutePlan plan, Map<UUID, Set<UUID>> lateDeliveries) {
+            Set<UUID> late = lateDeliveries.getOrDefault(plan.getId(), Set.of());
             return new RoutePlanResponse(plan.getId(), plan.getDriverId(), plan.getVehicleId(),
-                    plan.getPlannedDate(), plan.getDeliveryIds(), plan.getStops(), plan.getDistanceKm(),
-                    plan.getStatus(), plan.getCreatedAt(), plan.getUpdatedAt(), plan.getVersion());
+                    plan.getPlannedDate(), plan.getDeliveryIds(),
+                    plan.getStops().stream().map(stop -> new StopResponse(stop.deliveryId(), stop.plannedArrival(),
+                            late.contains(stop.deliveryId()))).toList(),
+                    plan.getDistanceKm(), plan.getStatus(), plan.getCreatedAt(), plan.getUpdatedAt(), plan.getVersion());
         }
     }
 }
