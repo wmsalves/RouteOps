@@ -80,6 +80,8 @@ export interface Vehicle {
 export interface PlannedStop {
   deliveryId: string;
   plannedArrival: string | null;
+  /** Calculado pela API, com a mesma regra do painel. */
+  late: boolean;
 }
 
 export interface RoutePlan {

@@ -513,6 +513,45 @@ class RoutePlanIT {
     }
 
     @Test
+    void shouldTellTheOfficeAndTheDriverWhichStopsAreLate() throws Exception {
+        String delivered = createDelivery();
+        String open = createDelivery();
+        String planId = planIdOf(createPlanOn("2020-01-10", driverId, vehicleId, delivered, open)
+                .andExpect(jsonPath("$.stops[0].late").value(true)));
+        String future = planIdOf(createPlanOn("2099-01-10", otherDriverId, otherVehicleId, createDelivery())
+                .andExpect(jsonPath("$.stops[0].late").value(false)));
+        perform(post("/api/v1/route-plans/{id}/start", planId), driverToken)
+                .andExpect(jsonPath("$.stops[1].late").value(true));
+        deliver(delivered);
+
+        for (String token : new String[]{operatorToken, driverToken}) {
+            perform(get("/api/v1/route-plans/{id}", planId), token)
+                    .andExpect(jsonPath("$.stops[0].late").value(false))
+                    .andExpect(jsonPath("$.stops[1].late").value(true));
+        }
+        perform(get("/api/v1/route-plans"), driverToken)
+                .andExpect(jsonPath("$.content[0].stops[1].late").value(true));
+        perform(get("/api/v1/dashboard").param("date", "2020-01-10"), operatorToken)
+                .andExpect(jsonPath("$.routes[0].stops[0].late").value(false))
+                .andExpect(jsonPath("$.routes[0].stops[1].late").value(true));
+        perform(get("/api/v1/route-plans/{id}", future), operatorToken)
+                .andExpect(jsonPath("$.stops[0].late").value(false));
+    }
+
+    @Test
+    void shouldNotCallACancelledPlanLateWhenItsDeliveryIsInAnotherOne() throws Exception {
+        String delivery = createDelivery();
+        String cancelled = planIdOf(createPlanOn("2020-01-10", driverId, vehicleId, delivery));
+        perform(post("/api/v1/route-plans/{id}/cancel", cancelled), operatorToken)
+                .andExpect(jsonPath("$.stops[0].late").value(false));
+        String replanned = planIdOf(createPlanOn("2020-01-11", driverId, vehicleId, delivery));
+
+        perform(get("/api/v1/route-plans"), operatorToken)
+                .andExpect(jsonPath("$.content[?(@.id == '%s')].stops[0].late".formatted(cancelled)).value(false))
+                .andExpect(jsonPath("$.content[?(@.id == '%s')].stops[0].late".formatted(replanned)).value(true));
+    }
+
+    @Test
     void shouldListThePlanDeliveriesInStopOrder() throws Exception {
         String first = createDelivery();
         String second = createDelivery();
@@ -592,12 +631,17 @@ class RoutePlanIT {
 
     private ResultActions createPlanWith(String planDriverId, String planVehicleId, String... deliveryIds)
             throws Exception {
+        return createPlanOn("2026-11-05", planDriverId, planVehicleId, deliveryIds);
+    }
+
+    private ResultActions createPlanOn(String date, String planDriverId, String planVehicleId, String... deliveryIds)
+            throws Exception {
         String ids = String.join("\",\"", deliveryIds);
         String idList = deliveryIds.length == 0 ? "[]" : "[\"" + ids + "\"]";
         return perform(post("/api/v1/route-plans")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"driverId\":\"%s\",\"vehicleId\":\"%s\",\"plannedDate\":\"2026-11-05\",\"deliveryIds\":%s}"
-                        .formatted(planDriverId, planVehicleId, idList)), operatorToken);
+                .content("{\"driverId\":\"%s\",\"vehicleId\":\"%s\",\"plannedDate\":\"%s\",\"deliveryIds\":%s}"
+                        .formatted(planDriverId, planVehicleId, date, idList)), operatorToken);
     }
 
     private String createUser(String email, Role role) {

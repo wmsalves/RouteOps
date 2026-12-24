@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DailyOverview, RouteOverview, StopOverview } from './api/types';
-import { alertsOf, formatDelay, nextStopIndex, openRoute, routePulse, upcomingArrivals } from './overview';
+import type { DailyOverview, Delivery, RouteOverview, RoutePlan, StopOverview } from './api/types';
+import { alertsOf, describeMark, formatDelay, isUrgentStop, nextStopIndex, noArrivalsMessage, openRoute, planMarks, routePulse, upcomingArrivals } from './overview';
 
 const stop = (values: Partial<StopOverview>): StopOverview => ({
   deliveryId: 'id', description: 'Entrega', address: 'Endereço', plannedArrival: '09:00:00', status: 'IN_TRANSIT',
@@ -38,6 +38,65 @@ describe('nextStopIndex', () => {
   it('pula as paradas encerradas, mas não as atrasadas', () => {
     expect(nextStopIndex(route(stop({ status: 'DELIVERED' }), stop({ status: 'FAILED' }), stop({ late: true }), stop({})))).toBe(2);
     expect(nextStopIndex(route(stop({ status: 'DELIVERED' })))).toBe(-1);
+  });
+});
+
+describe('planMarks', () => {
+  const plan = (status: RoutePlan['status']) => ({
+    status,
+    stops: [
+      { deliveryId: 'a', plannedArrival: '08:00:00', late: true },
+      { deliveryId: 'b', plannedArrival: '09:00:00', late: true },
+      { deliveryId: 'c', plannedArrival: '15:00:00', late: false },
+    ],
+  }) as RoutePlan;
+  const deliveries = (status: Delivery['status']) => [
+    { id: 'a', status: 'DELIVERED' }, { id: 'b', status }, { id: 'c', status },
+  ] as Delivery[];
+
+  it('separa a feita, a próxima e a atrasada, mesmo com o atraso lido antes de a parada ser encerrada', () => {
+    expect(planMarks(plan('IN_PROGRESS'), deliveries('IN_TRANSIT'))).toEqual({
+      a: { state: 'done', next: false }, b: { state: 'late', next: true }, c: { state: 'transit', next: false },
+    });
+  });
+
+  it('segue a parada que o motorista escolheu', () => {
+    const marks = planMarks(plan('IN_PROGRESS'), deliveries('IN_TRANSIT'), 'c');
+    expect(marks.b).toEqual({ state: 'late', next: false });
+    expect(marks.c).toEqual({ state: 'transit', next: true });
+  });
+
+  it('só tem próxima com a rota na rua e não marca uma rota cancelada', () => {
+    expect(planMarks(plan('PLANNED'), deliveries('PLANNED')).b).toEqual({ state: 'late', next: false });
+    expect(planMarks(plan('CANCELLED'), deliveries('CREATED'))).toEqual({});
+  });
+
+  it('descreve a situação em texto', () => {
+    expect(describeMark({ state: 'late', next: true })).toBe('Próxima parada, atrasada');
+    expect(describeMark({ state: 'done', next: false })).toBe('Entregue');
+    expect(describeMark({ state: 'late', next: false }, true)).toBe('Atrasada, urgente');
+  });
+
+  it('só trata como urgente a parada que ainda está aberta', () => {
+    expect(isUrgentStop('HIGH', { state: 'late', next: false })).toBe(true);
+    expect(isUrgentStop('HIGH')).toBe(true);
+    expect(isUrgentStop('HIGH', { state: 'done', next: false })).toBe(false);
+    expect(isUrgentStop('NORMAL', { state: 'late', next: false })).toBe(false);
+  });
+});
+
+describe('noArrivalsMessage', () => {
+  const late = stop({ late: true });
+  const nothingExpected = 'Nenhuma chegada prevista para o resto do dia.';
+
+  it('avisa quando tudo o que falta está atrasado', () => {
+    expect(noArrivalsMessage(overview(route(stop({ status: 'DELIVERED' }), late), route(late)))).toBe('Todas as paradas restantes estão atrasadas.');
+  });
+
+  it('não fala em atraso sem paradas pendentes nem com uma pendente sem horário', () => {
+    expect(noArrivalsMessage(overview())).toBe(nothingExpected);
+    expect(noArrivalsMessage(overview(route(stop({ status: 'DELIVERED' }))))).toBe(nothingExpected);
+    expect(noArrivalsMessage(overview(route(late, stop({ plannedArrival: null }))))).toBe(nothingExpected);
   });
 });
 

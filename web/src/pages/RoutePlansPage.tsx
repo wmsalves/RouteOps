@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { Delivery, Depot, Driver, RoutePlan, Vehicle } from '../api/types';
@@ -8,12 +8,16 @@ import { DeliveredForm } from '../components/DeliveredForm';
 import { FailureForm } from '../components/FailureForm';
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
+import { LatePill, StopNumber, StopPills } from '../components/StopNumber';
 import { VehicleImage } from '../components/VehicleImage';
 import { formatClock, deliveryStatusLabels, failureReasonLabels, formatDay, formatKm, formatTime, routePlanStatusLabels } from '../labels';
+import { isUrgentStop, planMarks, type StopMark } from '../overview';
 import { groupPlans, isFinished, routePlanActions, type RoutePlanAction } from '../rules';
-import { useAsync } from '../useAsync';
+import { useAsync, useInterval } from '../useAsync';
 
 const RouteMap = lazy(() => import('../components/RouteMap'));
+
+const REFRESH_INTERVAL_MS = 30_000;
 
 const actionLabels: Record<RoutePlanAction, string> = {
   start: 'Iniciar rota',
@@ -39,9 +43,19 @@ export function RoutePlansPage() {
     return { depot, drivers: drivers.content, vehicles: vehicles.content };
   }, []);
 
+  // Uma parada fica atrasada só com o passar do tempo.
+  useInterval(() => void plans.reload(), REFRESH_INTERVAL_MS);
+
+  // Um envio lento pode terminar depois de a pessoa trocar de rota ou de página: relê a página de agora e não escolhe rota.
+  const reloadPlans = useRef(plans.reload);
+  reloadPlans.current = plans.reload;
+
   const groups = groupPlans(plans.data?.content ?? []);
   const chosen = plans.data?.content.find((plan) => plan.id === chosenId);
-  const shown = chosen ?? groups[0]?.plans[0];
+  // Uma atualização pode mudar a ordem da lista, e não pode trocar a rota que está aberta ao lado.
+  const lastShownId = useRef<string | null>(null);
+  const shown = chosen ?? plans.data?.content.find((plan) => plan.id === lastShownId.current) ?? groups[0]?.plans[0];
+  lastShownId.current = shown?.id ?? null;
   const driverOf = (plan: RoutePlan) => reference.data?.drivers.find((driver) => driver.id === plan.driverId);
   const vehicleOf = (plan: RoutePlan) => reference.data?.vehicles.find((vehicle) => vehicle.id === plan.vehicleId);
 
@@ -77,6 +91,7 @@ export function RoutePlansPage() {
                         {formatDay(plan.plannedDate)}, {plan.stops.length} {plan.stops.length === 1 ? 'parada' : 'paradas'}
                         {plan.status === 'CANCELLED' && ', cancelada'}
                       </span>
+                      {plan.stops.some((stop) => stop.late) && <LatePill />}
                     </span>
                     <Icon name="next" />
                   </button>
@@ -87,7 +102,7 @@ export function RoutePlansPage() {
           </div>
           <PlanDetails key={shown.id} plan={shown} depot={reference.data?.depot ?? null} driver={driverOf(shown)} vehicle={vehicleOf(shown)}
                        onBack={() => choose(null)}
-                       onChanged={async () => { setChosenId(shown.id); await plans.reload(); }} />
+                       onChanged={() => reloadPlans.current()} />
         </div>
       )}
     </>
@@ -100,13 +115,14 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
   driver: Driver | undefined;
   vehicle: Vehicle | undefined;
   onBack: () => void;
-  onChanged: () => Promise<void>;
+  onChanged: () => Promise<unknown>;
 }) {
   const [cancelling, setCancelling] = useState(false);
-  const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan.id, plan.version]);
+  const deliveries = useAsync(() => api.routePlanDeliveries(plan.id), [plan]);
   const path = useAsync(() => api.routePlanPath(plan.id), [plan.id]);
   const action = useAction();
   const stops = deliveries.data ?? [];
+  const marks = useMemo(() => planMarks(plan, deliveries.data ?? []), [plan, deliveries.data]);
   const closed = stops.filter((delivery) => isFinished(delivery.status)).length;
   const allClosed = deliveries.data !== null && closed === stops.length;
   const cancelled = plan.status === 'CANCELLED';
@@ -120,6 +136,8 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
   async function update(operation: () => Promise<unknown>) {
     await action.run(operation);
     await deliveries.reload();
+    // O selo de atraso da lista vem da rota, e pode ter saído com esta parada.
+    await onChanged();
   }
 
   return (
@@ -147,14 +165,14 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
         <div className="map-section">
           {depot && deliveries.data ? (
             <Suspense fallback={<div className="route-map" />}>
-              <RouteMap depot={depot} stops={deliveries.data} path={path.data} />
+              <RouteMap depot={depot} stops={deliveries.data} path={path.data} marks={marks} />
             </Suspense>
           ) : <div className="route-map" />}
           <p className="muted small"><RouteSource path={path.data} /></p>
         </div>
         <ol>
           {stops.map((delivery, index) => (
-            <PlanStop key={delivery.id} delivery={delivery} position={index + 1} busy={action.busy}
+            <PlanStop key={delivery.id} delivery={delivery} position={index + 1} mark={marks[delivery.id]} busy={action.busy}
                       arrival={plan.stops.find((stop) => stop.deliveryId === delivery.id)?.plannedArrival ?? null}
                       showStatus={!cancelled} closable={plan.status === 'IN_PROGRESS' && delivery.status === 'IN_TRANSIT'} onUpdate={update} />
           ))}
@@ -182,10 +200,11 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
   );
 }
 
-function PlanStop({ delivery, arrival, position, busy, showStatus, closable, onUpdate }: {
+function PlanStop({ delivery, arrival, position, mark, busy, showStatus, closable, onUpdate }: {
   delivery: Delivery;
   arrival: string | null;
   position: number;
+  mark: StopMark | undefined;
   busy: boolean;
   showStatus: boolean;
   closable: boolean;
@@ -199,11 +218,12 @@ function PlanStop({ delivery, arrival, position, busy, showStatus, closable, onU
   return (
     <li className="block">
       <div className="route-stop">
-        <span className={`stop-number${delivery.priority === 'HIGH' ? ' urgent' : ''}`}>{position}</span>
+        <StopNumber position={position} mark={mark} urgent={delivery.priority === 'HIGH'} />
         <span className="row-text">
           <strong>{delivery.description}</strong>
           <span className="muted small">{delivery.deliveryAddress}</span>
           {note && <span className="muted small">{note}</span>}
+          <StopPills mark={mark} urgent={isUrgentStop(delivery.priority, mark)} />
         </span>
         {closable ? (
           <button type="button" aria-expanded={closing} aria-label={`Registrar o resultado de ${delivery.description}`}

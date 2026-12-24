@@ -111,6 +111,8 @@ Plans cannot be edited; cancel and recreate one to change it. Conflicts answer `
 
 ### Schedule and stop order
 
+Each entry in a plan's `stops` has its `plannedArrival` and whether it is `late`: still open more than 15 minutes after that time, the same rule the dashboard uses.
+
 Every route leaves the depot already loaded and does not include the return. Arrival times come from the travel time between stops, a service time per stop, and the delivery windows: a vehicle that arrives early waits for the window to open.
 
 Three endpoints calculate without saving anything, for up to 50 `deliveryIds` in the body:

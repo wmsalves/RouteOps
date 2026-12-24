@@ -1,16 +1,29 @@
 import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import type { Delivery, Depot, RoutePath } from '../api/types';
+import { describeMark, isUrgentStop, type StopMark, type StopMarks } from '../overview';
 import { routeLine } from '../rules';
 import { depotMarker, streetTiles, textContent } from './streets';
 
 const ROUTE_COLOR = '#ff6a13';
 
-function stopIcon(position: number | null, urgent: boolean) {
-  const size = position === null ? 18 : 32;
+const markIcon = (path: string, className = '') => `<span class="stop-mark ${className}"><svg width="16" height="16" viewBox="0 0 24 24" `
+  + `fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg></span>`;
+
+/** Os mesmos desenhos de Icon, que o Leaflet só aceita como HTML. */
+const STATE_ICONS: Partial<Record<StopMark['state'], string>> = {
+  done: markIcon('<circle cx="12" cy="12" r="9"/><path d="M8 12.500l2.700 2.700L16 9.500"/>'),
+  late: markIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>'),
+  failed: markIcon('<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'),
+};
+const NEXT_ICON = markIcon('<path d="M20 4L4 11l7 2 2 7z"/>', 'stop-mark-next');
+
+function stopIcon(position: number | null, urgent: boolean, mark?: StopMark) {
+  const size = position === null ? 18 : mark?.next ? 40 : 32;
   return L.divIcon({
-    className: `map-stop${position === null ? ' map-stop-waiting' : ''}${urgent ? ' map-stop-urgent' : ''}`,
-    html: position === null ? '' : String(position),
+    className: `map-stop${position === null ? ' map-stop-waiting' : ''}${urgent ? ' map-stop-urgent' : ''}`
+      + (mark ? ` stop-${mark.state}${mark.next ? ' stop-next' : ''}` : ''),
+    html: position === null ? '' : `${position}${(mark && STATE_ICONS[mark.state]) ?? ''}${mark?.next ? NEXT_ICON : ''}`,
     iconSize: [size, size],
   });
 }
@@ -24,13 +37,16 @@ interface RouteMapProps {
   onToggle?: (deliveryId: string) => void;
   /** Traçado pelas ruas; sem ele, o mapa liga as paradas com linhas retas tracejadas. */
   path?: RoutePath | null;
+  /** Situação de cada parada; sem ela, como no planejamento, o mapa só mostra a ordem. */
+  marks?: StopMarks;
 }
 
 const NONE: Delivery[] = [];
+const NO_MARKS: StopMarks = {};
 
 const FRAME_OPTIONS: L.FitBoundsOptions = { padding: [36, 36], maxZoom: 14, animate: false };
 
-export default function RouteMap({ depot, stops, others = NONE, onToggle, path = null }: RouteMapProps) {
+export default function RouteMap({ depot, stops, others = NONE, onToggle, path = null, marks = NO_MARKS }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef<L.LayerGroup | null>(null);
@@ -89,13 +105,16 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
     depotMarker(depot).addTo(group);
 
     const draw = (delivery: Delivery, position: number | null) => {
-      const label = `${position === null ? '' : `${position}. `}${delivery.description}, ${delivery.deliveryAddress}`;
+      const mark = marks[delivery.id];
+      const urgent = isUrgentStop(delivery.priority, mark);
+      const label = `${position === null ? '' : `${position}. `}${delivery.description}, ${delivery.deliveryAddress}`
+        + (mark ? `. ${describeMark(mark, urgent)}` : urgent ? '. Urgente' : '');
       const interactive = Boolean(toggle.current);
       L.marker([delivery.deliveryLatitude, delivery.deliveryLongitude], {
-        icon: stopIcon(position, delivery.priority === 'HIGH'),
+        icon: stopIcon(position, delivery.priority === 'HIGH', mark),
         keyboard: interactive,
         alt: label,
-        zIndexOffset: position === null ? 0 : 500,
+        zIndexOffset: position === null ? 0 : mark?.next ? 1000 : 500,
       })
         .bindTooltip(textContent(label), { direction: 'top', offset: [0, -14] })
         .on('click', () => toggle.current?.(delivery.id))
@@ -103,7 +122,7 @@ export default function RouteMap({ depot, stops, others = NONE, onToggle, path =
     };
     others.forEach((delivery) => draw(delivery, null));
     stops.forEach((delivery, index) => draw(delivery, index + 1));
-  }, [depot, stops, others, path]);
+  }, [depot, stops, others, path, marks]);
 
   return <div className="route-map" ref={container} role="region" aria-label="Mapa da rota" />;
 }

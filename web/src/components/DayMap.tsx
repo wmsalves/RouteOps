@@ -2,7 +2,7 @@ import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/resources';
 import type { RouteOverview, RoutePath } from '../api/types';
-import { nextStopIndex, routePulse, routePulseLabels, type RoutePulse } from '../overview';
+import { describeMark, isUrgentStop, nextStopIndex, routePulse, routePulseLabels, stopMarks, type RoutePulse } from '../overview';
 import { routeLine } from '../rules';
 import { useAsync } from '../useAsync';
 import { depotMarker, streetTiles, textContent } from './streets';
@@ -13,6 +13,9 @@ const COLORS: Record<RoutePulse, string> = {
   waiting: '#667085',
   finished: '#1f7a4d',
 };
+
+const LATE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a3a00" stroke-width="2.4" '
+  + 'stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></svg>';
 
 interface DayMapProps {
   routes: RouteOverview[];
@@ -91,21 +94,24 @@ export default function DayMap({ routes, onOpen }: DayMapProps) {
         .bindTooltip(textContent(`${route.driverName}: ${routePulseLabels[pulse]}`), { sticky: true })
         .on('click', () => open.current(route.planId)).addTo(group);
 
+      const marks = stopMarks(route.status, route.stops);
       const next = nextStopIndex(route);
       deliveries.forEach((delivery, index) => {
+        const mark = marks[delivery.id];
         const done = route.stops.find((stop) => stop.deliveryId === delivery.id)?.status === 'DELIVERED';
         L.circleMarker([delivery.deliveryLatitude, delivery.deliveryLongitude], {
           radius: 5, color: done ? '#fff' : color, weight: 2, fillColor: done ? color : '#fff', fillOpacity: 1,
-        }).bindTooltip(textContent(`${index + 1}. ${delivery.description}`)).addTo(group);
+        }).bindTooltip(textContent(`${index + 1}. ${delivery.description}. ${describeMark(mark, isUrgentStop(delivery.priority, mark))}`)).addTo(group);
       });
       const target = deliveries.find((delivery) => delivery.id === route.stops[next]?.deliveryId);
       if (!target) continue;
       const label = document.createElement('span');
       label.style.setProperty('--route', color);
       label.textContent = route.driverName.split(' ')[0];
+      if (pulse === 'late') label.insertAdjacentHTML('afterbegin', LATE_ICON);
       L.marker([target.deliveryLatitude, target.deliveryLongitude], {
         icon: L.divIcon({ className: 'map-driver', html: label, iconSize: [0, 0] }),
-        alt: `${route.driverName}, próxima parada: ${target.description}`,
+        alt: `${route.driverName}, próxima parada: ${target.description}${pulse === 'late' ? ', rota atrasada' : ''}`,
       }).on('click', () => open.current(route.planId)).addTo(group);
     }
     depotMarker(data.depot).addTo(group);

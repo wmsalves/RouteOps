@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/resources';
 import type { Delivery, FailureReason, RoutePlan } from '../api/types';
 import { Card, ProgressTrack, RowText } from '../components/Card';
@@ -6,13 +6,17 @@ import { ErrorMessage, Field, StatusBadge, useAction } from '../components/commo
 import { Icon } from '../components/Icon';
 import { RouteSource } from '../components/RouteSource';
 import { SignaturePad } from '../components/Signature';
+import { LatePill, StopNumber, StopPills } from '../components/StopNumber';
 import { closedStopNotice, describeDriverError, DRIVER_TIMEOUT_MS, type StopAttempt } from '../driver';
 import { deliveryStatusLabels, failureReasonLabels, formatDate, formatKg, formatKm, formatLongDate, formatTime, routePlanStatusLabels } from '../labels';
+import { isUrgentStop, planMarks, type StopMark, type StopMarks } from '../overview';
 import { currentPlan, isFinished } from '../rules';
-import { useAsync } from '../useAsync';
+import { useAsync, useInterval } from '../useAsync';
 
 const RouteMap = lazy(() => import('../components/RouteMap'));
 const PLANS_SHOWN = 20;
+/** Mais espaçado que no painel, para poupar a bateria e os dados do celular. */
+const REFRESH_INTERVAL_MS = 60_000;
 
 /** Tela do motorista: uma parada por vez, com botões que dão para tocar com o polegar. */
 export function DriverPage() {
@@ -22,6 +26,14 @@ export function DriverPage() {
   const all = plans.data?.content ?? [];
   const current = currentPlan(all);
   const others = all.filter((plan) => plan !== current && plan.status !== 'CANCELLED');
+
+  // Uma parada fica atrasada só com o passar do tempo. Sem rota aberta, não há o que atualizar.
+  useInterval(() => void (async () => {
+    if (!current) return;
+    const updated = await plans.reload();
+    // O aviso só sai se já existia antes desta leitura: um novo pode ter surgido enquanto ela estava a caminho.
+    if (outdated && updated) setOutdated(false);
+  })(), REFRESH_INTERVAL_MS);
 
   async function changePlan(id: string, change: 'start' | 'complete') {
     setOutdated(false);
@@ -83,6 +95,8 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
   // A ordem é uma sugestão: na rua, o motorista pode precisar atender outra parada antes.
   const next = open.find(({ delivery }) => delivery.id === chosenId) ?? open[0];
   const later = started ? open.filter((stop) => stop !== next) : open;
+  const nextId = next?.delivery.id;
+  const marks = useMemo(() => planMarks(plan, deliveries.data ?? [], nextId), [plan, deliveries.data, nextId]);
 
   const notice = closedStopNotice(deliveries.data ?? [], attempt);
 
@@ -126,7 +140,7 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
                 onClick={() => setShowMap(!showMap)}>
           <Icon name="routes" />{showMap ? 'Ocultar mapa' : 'Ver mapa da rota'}
         </button>
-        {showMap && deliveries.data && <RouteOnMap planId={plan.id} stops={deliveries.data} />}
+        {showMap && deliveries.data && <RouteOnMap planId={plan.id} stops={deliveries.data} marks={marks} />}
       </Card>
 
       {!deliveries.data && <ErrorMessage message={deliveries.error} />}
@@ -135,7 +149,7 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
         <PlanAction label="Iniciar rota" run={() => onChange('start')} />
       )}
       {started && next && (
-        <NextStop key={next.delivery.id} {...next} busy={stopAction.busy}
+        <NextStop key={next.delivery.id} {...next} mark={marks[next.delivery.id]} busy={stopAction.busy}
                   sending={stopAction.busy && attempt?.deliveryId === next.delivery.id}
                   error={attempt?.deliveryId === next.delivery.id ? stopAction.error : null} onBack={() => setAttempt(null)}
                   onDelivered={(receivedBy, signature) => void closeStop({ deliveryId: next.delivery.id, status: 'DELIVERED' },
@@ -155,9 +169,10 @@ function CurrentRoute({ plan, onChange }: { plan: RoutePlan; onChange: (change: 
           {later.map(({ delivery, position, arrival }) => {
             const content = (
               <>
-                <span className={`stop-number${delivery.priority === 'HIGH' ? ' urgent' : ''}`}>{position}</span>
+                <StopNumber position={position} mark={marks[delivery.id]} urgent={delivery.priority === 'HIGH'} />
                 <span className="row-text">
                   <strong>{delivery.description}</strong><span className="muted small">{delivery.deliveryAddress}</span>
+                  <StopPills mark={marks[delivery.id]} urgent={isUrgentStop(delivery.priority, marks[delivery.id])} />
                 </span>
                 {arrival && <strong>{formatTime(arrival)}</strong>}
               </>
@@ -212,14 +227,14 @@ function UpdatingHint() {
   return visible ? <p className="wide" role="status">Atualizando as paradas. Aguarde para confirmar esta.</p> : null;
 }
 
-function RouteOnMap({ planId, stops }: { planId: string; stops: Delivery[] }) {
+function RouteOnMap({ planId, stops, marks }: { planId: string; stops: Delivery[]; marks: StopMarks }) {
   const depot = useAsync(() => api.depot(), []);
   const path = useAsync(() => api.routePlanPath(planId), [planId]);
   return (
     <div className="map-section">
       <ErrorMessage message={depot.error} />
       {depot.data ? (
-        <Suspense fallback={<div className="route-map" />}><RouteMap depot={depot.data} stops={stops} path={path.data} /></Suspense>
+        <Suspense fallback={<div className="route-map" />}><RouteMap depot={depot.data} stops={stops} path={path.data} marks={marks} /></Suspense>
       ) : <div className="route-map" />}
       <p className="muted small"><RouteSource path={path.data} /></p>
     </div>
@@ -230,6 +245,7 @@ interface NextStopProps {
   delivery: Delivery;
   position: number;
   arrival: string | null;
+  mark: StopMark;
   busy: boolean;
   /** Falso quando o envio em andamento é o da parada anterior. */
   sending: boolean;
@@ -239,7 +255,7 @@ interface NextStopProps {
   onFailed: (reason: FailureReason) => void;
 }
 
-function NextStop({ delivery, position, arrival, busy, sending, error, onBack, onDelivered, onFailed }: NextStopProps) {
+function NextStop({ delivery, position, arrival, mark, busy, sending, error, onBack, onDelivered, onFailed }: NextStopProps) {
   // Encerrar uma parada não tem volta, por isso um toque só não basta.
   const [closing, setClosing] = useState<'delivered' | 'failed' | null>(null);
   const [receivedBy, setReceivedBy] = useState('');
@@ -257,10 +273,11 @@ function NextStop({ delivery, position, arrival, busy, sending, error, onBack, o
     <Card icon="plan" title="Próxima parada" className="next-stop" aside={delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}>
       <div className="block">
         <div className="next-stop-title">
-          <span className={`stop-number${delivery.priority === 'HIGH' ? ' urgent' : ''}`}>{position}</span>
+          <StopNumber position={position} mark={mark} urgent={delivery.priority === 'HIGH'} />
           <h3>{delivery.description}</h3>
           {arrival && <strong className="figure">{formatTime(arrival)}</strong>}
         </div>
+        {mark.state === 'late' && <LatePill />}
         <p>{delivery.deliveryAddress}</p>
         <p className="muted">
           Entregar das {formatTime(delivery.windowStart)} às {formatTime(delivery.windowEnd)}, {formatKg(delivery.weightKg)}

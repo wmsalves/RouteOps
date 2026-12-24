@@ -1,4 +1,5 @@
-import type { DailyOverview, RouteOverview, StopOverview } from './api/types';
+import type { DailyOverview, Delivery, RouteOverview, RoutePlan, RoutePlanStatus, StopOverview } from './api/types';
+import { isFinished } from './rules';
 
 /** Situação de uma parada na tela: junta o status da entrega com o atraso calculado pela API. */
 export type StopState = 'done' | 'transit' | 'late' | 'failed' | 'planned' | 'cancelled';
@@ -12,13 +13,50 @@ export const stopStateLabels: Record<StopState, string> = {
   cancelled: 'Cancelada',
 };
 
-export function stopState(stop: StopOverview): StopState {
-  if (stop.late) return 'late';
+const OPEN_STATES: StopState[] = ['transit', 'late', 'planned'];
+
+type StopProgress = Pick<StopOverview, 'deliveryId' | 'status' | 'late'>;
+
+export function stopState(stop: Pick<StopProgress, 'status' | 'late'>): StopState {
+  // A parada pode ter sido encerrada depois da leitura que trouxe o atraso.
+  if (stop.late && !isFinished(stop.status)) return 'late';
   if (stop.status === 'DELIVERED') return 'done';
   if (stop.status === 'IN_TRANSIT') return 'transit';
   if (stop.status === 'FAILED') return 'failed';
   if (stop.status === 'CANCELLED') return 'cancelled';
   return 'planned';
+}
+
+/** O que o número de uma parada mostra, nas listas e no mapa. */
+export interface StopMark {
+  state: StopState;
+  next: boolean;
+}
+
+export type StopMarks = Record<string, StopMark>;
+
+/** Só há próxima parada com a rota na rua. `chosenId` é a que o motorista escolheu atender antes. */
+export function stopMarks(status: RoutePlanStatus, stops: StopProgress[], chosenId?: string): StopMarks {
+  const next = status === 'IN_PROGRESS' ? chosenId ?? stops.find(isPending)?.deliveryId : undefined;
+  return Object.fromEntries(stops.map((stop) => [stop.deliveryId, { state: stopState(stop), next: stop.deliveryId === next }]));
+}
+
+/** Junta o atraso, que vem na rota, com a situação de cada entrega. As de uma rota cancelada podem já estar em outra. */
+export function planMarks(plan: RoutePlan, deliveries: Delivery[], chosenId?: string): StopMarks {
+  if (plan.status === 'CANCELLED') return {};
+  return stopMarks(plan.status, deliveries.map((delivery) => ({
+    deliveryId: delivery.id, status: delivery.status, late: plan.stops.find((stop) => stop.deliveryId === delivery.id)?.late ?? false,
+  })), chosenId);
+}
+
+/** Encerrada a parada, a urgência dela não importa mais. */
+export function isUrgentStop(priority: Delivery['priority'], mark?: StopMark): boolean {
+  return priority === 'HIGH' && (!mark || OPEN_STATES.includes(mark.state));
+}
+
+export function describeMark({ state, next }: StopMark, urgent = false): string {
+  const situation = next ? `Próxima parada, ${stopStateLabels[state].toLowerCase()}` : stopStateLabels[state];
+  return urgent ? `${situation}, urgente` : situation;
 }
 
 export function minutesOf(time: string): number {
@@ -60,8 +98,16 @@ export function upcomingArrivals(overview: DailyOverview, limit: number): Arriva
     .slice(0, limit);
 }
 
-function isPending(stop: StopOverview): boolean {
-  return ['transit', 'late', 'planned'].includes(stopState(stop));
+/** Explica a lista vazia de chegadas: com tudo atrasado, dizer que nada está previsto esconderia o problema. */
+export function noArrivalsMessage(overview: DailyOverview): string {
+  const pending = overview.routes.flatMap((route) => route.stops.filter(isPending));
+  return pending.length > 0 && pending.every((stop) => stop.late)
+    ? 'Todas as paradas restantes estão atrasadas.'
+    : 'Nenhuma chegada prevista para o resto do dia.';
+}
+
+function isPending(stop: Pick<StopProgress, 'status' | 'late'>): boolean {
+  return OPEN_STATES.includes(stopState(stop));
 }
 
 export function pendingCount(route: RouteOverview): number {
