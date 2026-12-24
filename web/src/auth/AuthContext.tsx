@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const openSession = useCallback((accessToken: string) => {
     const parsed = parseToken(accessToken);
-    if (!parsed) throw new Error('A API devolveu um token inválido');
+    if (!parsed) throw new Error('Não foi possível entrar. Tente de novo.');
     sessionStorage.setItem(STORAGE_KEY, accessToken);
     setSession(parsed);
   }, []);

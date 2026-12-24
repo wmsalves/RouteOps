@@ -1,3 +1,4 @@
+import { ApiError } from './api/client';
 import type { Tracking } from './api/types';
 import { formatDay, formatMoment, formatTime } from './labels';
 
@@ -30,6 +31,16 @@ export function trackingMessage(tracking: Tracking, today = new Date()): { title
   const title = `${formatDay(date, today)}${range}`;
   if (tracking.late) return { title: 'Um pouco atrasada', detail: `A previsão era ${title.charAt(0).toLowerCase()}${title.slice(1)}. ${stopsText(stopsBefore)}`.trim() };
   return { title, detail: stopsText(stopsBefore) || 'O motorista ainda não saiu.' };
+}
+
+/** Só um link errado ou vencido não adianta tentar de novo: os outros problemas passam. */
+export function trackingFailure(failure: Error): { title: string; detail: string; retry: boolean } {
+  const status = failure instanceof ApiError ? failure.status : null;
+  if (status === 404) {
+    return { title: 'Link inválido', detail: 'Este link não existe ou já expirou. Peça um novo a quem enviou a encomenda.', retry: false };
+  }
+  if (status === 0) return { title: 'Sem conexão', detail: 'Confira a internet e tente de novo.', retry: true };
+  return { title: 'Não deu para abrir agora', detail: failure.message, retry: true };
 }
 
 function stopsText(stopsBefore: number | null): string {

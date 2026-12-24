@@ -53,10 +53,13 @@ function PasswordLogin() {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
   const { error, busy, run } = useAction();
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    // O navegador guardaria a senha visível como um texto comum do formulário.
+    setVisible(false);
     void run(() => login(email, password));
   }
 
@@ -72,10 +75,13 @@ function PasswordLogin() {
           <input type="email" autoComplete="username" required autoFocus value={email}
                  onChange={(event) => setEmail(event.target.value)} />
         </Field>
-        <Field label="Senha">
-          <input type="password" autoComplete="current-password" required value={password}
-                 onChange={(event) => setPassword(event.target.value)} />
-        </Field>
+        <div className="password-field">
+          <Field label="Senha">
+            <input type={visible ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" spellCheck={false} required
+                   value={password} onChange={(event) => setPassword(event.target.value)} />
+          </Field>
+          <button type="button" className="link small" onClick={() => setVisible(!visible)}>{visible ? 'Ocultar senha' : 'Mostrar senha'}</button>
+        </div>
       </div>
       <ErrorMessage message={error} />
       <button className="primary large" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>

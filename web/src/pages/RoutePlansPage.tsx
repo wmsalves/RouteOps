@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { Delivery, Depot, Driver, RoutePlan, Vehicle } from '../api/types';
 import { Card, ProgressTrack } from '../components/Card';
-import { ErrorMessage, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
+import { ErrorMessage, LoadError, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { DeliveredForm } from '../components/DeliveredForm';
 import { FailureForm } from '../components/FailureForm';
 import { Icon } from '../components/Icon';
@@ -53,7 +53,7 @@ export function RoutePlansPage() {
   return (
     <>
       <PageHeader title="Rotas" />
-      <ErrorMessage message={plans.error ?? reference.error} />
+      <LoadError loads={[plans, reference]} />
       {!plans.data && plans.loading && <div className="card skeleton" aria-label="Carregando as rotas" role="status" />}
       {plans.data && !shown && (
         <Card icon="routes" title="Nenhuma rota ainda">
@@ -136,7 +136,8 @@ function PlanDetails({ plan, depot, driver, vehicle, onBack, onChanged }: {
         </div>
         <StatusBadge status={plan.status} label={routePlanStatusLabels[plan.status]} />
       </header>
-      <ErrorMessage message={deliveries.error ?? action.error} />
+      <ErrorMessage message={action.error} />
+      <LoadError loads={[deliveries]} />
       {cancelled ? <p className="block">Rota cancelada. As entregas voltaram para a fila de planejamento.</p> : (
         <div className="block">
           <div className="line"><h3>Paradas encerradas</h3><span className="muted small">{closed} de {plan.stops.length}</span></div>

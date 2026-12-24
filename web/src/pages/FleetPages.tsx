@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { Page, RouteOverview } from '../api/types';
 import { useAuth, useSession } from '../auth/AuthContext';
-import { ErrorMessage, Field, PageHeader, Pagination, useAction } from '../components/common';
+import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
 import { VehicleImage } from '../components/VehicleImage';
 import { formatKg, initials } from '../labels';
@@ -21,20 +21,27 @@ export function DriversPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const drivers = useAsync(() => api.listDrivers(page, PAGE_SIZE), [page]);
   const day = useAsync(() => api.overview(), []);
+  // Cada motorista depende de um usuário criado por um administrador, e a demonstração não tem um.
+  const canAdd = demo === false && !adding;
+
+  function add() {
+    setAdding(true);
+    setNotice(null);
+  }
 
   return (
     <>
-      {/* Cada motorista depende de um usuário criado por um administrador, e a demonstração não tem um. */}
-      <PageHeader title="Motoristas" action={demo === false && !adding && (
-        <button type="button" className="primary" onClick={() => { setAdding(true); setNotice(null); }}><Icon name="add" />Novo motorista</button>
+      <PageHeader title="Motoristas" action={canAdd && (
+        <button type="button" className="primary" onClick={add}><Icon name="add" />Novo motorista</button>
       )} />
       {adding && (
         <DriverForm admin={role === 'ADMIN'} initialUserId={searchParams.get('userId') ?? ''} onClose={() => setAdding(false)}
                     onSaved={async (name) => { setAdding(false); setNotice(`${name} já pode receber rotas.`); await drivers.reload(); }} />
       )}
       {notice && <p className="notice" role="status">{notice}</p>}
-      <ErrorMessage message={drivers.error ?? day.error} />
-      <FleetGrid page={drivers.data} loading={drivers.loading} empty="Nenhum motorista cadastrado." onPage={setPage}>
+      <LoadError loads={[drivers, day]} />
+      <FleetGrid page={drivers.data} loading={drivers.loading} onPage={setPage}
+                 empty={<EmptyList message="Nenhum motorista cadastrado." action={canAdd ? 'Cadastrar motorista' : undefined} onAction={add} />}>
         {drivers.data?.content.map((driver) => {
           const route = openRoute(day.data?.routes ?? [], (candidate) => candidate.driverId === driver.id);
           return (
@@ -60,18 +67,24 @@ export function VehiclesPage() {
   const vehicles = useAsync(() => api.listVehicles(page, PAGE_SIZE), [page]);
   const day = useAsync(() => api.overview(), []);
 
+  function add() {
+    setAdding(true);
+    setNotice(null);
+  }
+
   return (
     <>
       <PageHeader title="Veículos" action={!adding && (
-        <button type="button" className="primary" onClick={() => { setAdding(true); setNotice(null); }}><Icon name="add" />Novo veículo</button>
+        <button type="button" className="primary" onClick={add}><Icon name="add" />Novo veículo</button>
       )} />
       {adding && (
         <VehicleForm onClose={() => setAdding(false)}
                      onSaved={async (plate) => { setAdding(false); setNotice(`Veículo ${plate} cadastrado.`); await vehicles.reload(); }} />
       )}
       {notice && <p className="notice" role="status">{notice}</p>}
-      <ErrorMessage message={vehicles.error ?? day.error} />
-      <FleetGrid page={vehicles.data} loading={vehicles.loading} empty="Nenhum veículo cadastrado." onPage={setPage}>
+      <LoadError loads={[vehicles, day]} />
+      <FleetGrid page={vehicles.data} loading={vehicles.loading} onPage={setPage}
+                 empty={<EmptyList message="Nenhum veículo cadastrado." action={adding ? undefined : 'Cadastrar veículo'} onAction={add} />}>
         {vehicles.data?.content.map((vehicle) => {
           const route = openRoute(day.data?.routes ?? [], (candidate) => candidate.vehicleId === vehicle.id);
           return (
@@ -91,12 +104,12 @@ export function VehiclesPage() {
 }
 
 function FleetGrid({ page, loading, empty, onPage, children }: {
-  page: Page<unknown> | null; loading: boolean; empty: string; onPage: (page: number) => void; children: ReactNode;
+  page: Page<unknown> | null; loading: boolean; empty: ReactNode; onPage: (page: number) => void; children: ReactNode;
 }) {
   if (!page) return loading ? <div className="card skeleton" role="status" aria-label="Carregando o cadastro" /> : null;
   return (
     <>
-      {page.content.length === 0 ? <div className="card"><p className="block muted">{empty}</p></div> : <ul className="fleet">{children}</ul>}
+      {page.content.length === 0 ? <div className="card">{empty}</div> : <ul className="fleet">{children}</ul>}
       <Pagination page={page} onChange={onPage} />
     </>
   );
@@ -147,7 +160,7 @@ function DriverForm({ admin, initialUserId, onClose, onSaved }: {
   }
 
   return (
-    <FleetForm icon="drivers" title="Novo motorista" error={error ?? driverUsers.error} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
+    <FleetForm icon="drivers" title="Novo motorista" error={error} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
       <Field label="Nome">
         <input required autoFocus value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
@@ -168,6 +181,7 @@ function DriverForm({ admin, initialUserId, onClose, onSaved }: {
           <input required value={userId} onChange={(event) => setUserId(event.target.value)} />
         </Field>
       )}
+      <LoadError loads={[driverUsers]} />
     </FleetForm>
   );
 }

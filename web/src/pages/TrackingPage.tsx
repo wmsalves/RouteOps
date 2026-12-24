@@ -2,11 +2,11 @@ import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/resources';
 import { useAuth } from '../auth/AuthContext';
-import { ErrorMessage } from '../components/common';
+import { ErrorMessage, LoadError } from '../components/common';
 import { Icon, Logo } from '../components/Icon';
 import { VehicleImage } from '../components/VehicleImage';
 import { isFinished } from '../rules';
-import { trackingMessage, trackingStep, trackingSteps } from '../tracking';
+import { trackingFailure, trackingMessage, trackingStep, trackingSteps } from '../tracking';
 import { useAsync } from '../useAsync';
 
 const REFRESH_INTERVAL_MS = 60_000;
@@ -15,7 +15,7 @@ const REFRESH_INTERVAL_MS = 60_000;
 export function TrackingPage() {
   const { code = '' } = useParams();
   const { demo } = useAuth();
-  const { data, error, reload } = useAsync(() => api.track(code), [code]);
+  const { data, failure, reload } = useAsync(() => api.track(code), [code]);
   const waiting = data !== null && !isFinished(data.status);
 
   useEffect(() => {
@@ -30,6 +30,7 @@ export function TrackingPage() {
   }, [waiting, reload]);
 
   const message = data && trackingMessage(data);
+  const problem = failure && trackingFailure(failure);
   const step = data ? trackingStep(data) : -1;
   return (
     <main className="login">
@@ -43,9 +44,13 @@ export function TrackingPage() {
               <h1 id="tracking-title">{message.title}</h1>
               <p>{message.detail}</p>
             </>
-          ) : <h1 id="tracking-title">{error ? 'Entrega não encontrada' : 'Buscando a sua entrega'}</h1>}
+          ) : <h1 id="tracking-title">{problem?.title ?? 'Buscando a sua entrega'}</h1>}
         </div>
-        <ErrorMessage message={error} />
+        {problem && !problem.retry && <ErrorMessage message={problem.detail} />}
+        {problem?.retry && (
+          // Com a entrega na tela, o título não muda, e o aviso precisa dizer sozinho o que houve.
+          <LoadError loads={[{ error: message ? `Não deu para atualizar. ${problem.detail}` : problem.detail, reload }]} />
+        )}
         {step >= 0 && (
           <ol className="block tracking-steps">
             {trackingSteps.map((label, index) => (

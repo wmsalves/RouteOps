@@ -4,7 +4,7 @@ import type { RouteOverview } from '../api/types';
 import { failureReasonLabels, formatKm, formatTime } from '../labels';
 import { deliveredCount, stopState, stopStateLabels } from '../overview';
 import { useAsync } from '../useAsync';
-import { ErrorMessage } from './common';
+import { ErrorMessage, LoadError } from './common';
 import { Icon } from './Icon';
 import { RouteSource } from './RouteSource';
 import { VehicleImage } from './VehicleImage';
@@ -50,7 +50,8 @@ export function RouteDialog({ route, busy, error, onReschedule, onClose }: Route
             <Icon name="close" size={22} />
           </button>
         </header>
-        <ErrorMessage message={error ?? map.error} />
+        <ErrorMessage message={error} />
+        <LoadError loads={[map]} />
         <div className="route-dialog-columns">
           <div className="map-section">
             {map.data ? (

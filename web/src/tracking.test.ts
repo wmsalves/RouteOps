@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from './api/client';
 import type { Tracking } from './api/types';
-import { trackingMessage, trackingStep } from './tracking';
+import { trackingFailure, trackingMessage, trackingStep } from './tracking';
 
 const today = new Date(2026, 2, 10, 9, 0);
 
@@ -34,4 +35,13 @@ describe('trackingMessage', () => {
 it('tira do caminho a entrega que não chegou', () => {
   expect(trackingStep(tracking({}))).toBe(2);
   expect(trackingStep(tracking({ status: 'FAILED' }))).toBe(-1);
+});
+
+describe('trackingFailure', () => {
+  it('separa o link inválido, que não adianta repetir, da falta de conexão e da falha do sistema', () => {
+    expect(trackingFailure(new ApiError(404, 'x'))).toMatchObject({ title: 'Link inválido', retry: false });
+    expect(trackingFailure(new ApiError(0, 'x'))).toMatchObject({ title: 'Sem conexão', retry: true });
+    expect(trackingFailure(new ApiError(502, 'O sistema não respondeu.')))
+      .toEqual({ title: 'Não deu para abrir agora', detail: 'O sistema não respondeu.', retry: true });
+  });
 });

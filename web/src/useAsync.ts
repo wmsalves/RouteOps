@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** `load` recebe verdadeiro quando já há dados na tela, ou seja, quando está só atualizando. */
 export function useAsync<T>(load: (updating: boolean) => Promise<T>, dependencies: unknown[]) {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
   const latestRequest = useRef(0);
   const loaded = useRef(false);
@@ -20,11 +20,11 @@ export function useAsync<T>(load: (updating: boolean) => Promise<T>, dependencie
       if (requestId === latestRequest.current) {
         loaded.current = true;
         setData(result);
-        setError(null);
+        setFailure(null);
       }
       return true;
-    } catch (failure) {
-      if (requestId === latestRequest.current) setError((failure as Error).message);
+    } catch (reason) {
+      if (requestId === latestRequest.current) setFailure(reason as Error);
       return false;
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
@@ -35,5 +35,5 @@ export function useAsync<T>(load: (updating: boolean) => Promise<T>, dependencie
     void reload();
   }, [reload]);
 
-  return { data, error, loading, reload, setData };
+  return { data, failure, error: failure?.message ?? null, loading, reload, setData };
 }

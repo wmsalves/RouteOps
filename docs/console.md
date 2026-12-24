@@ -10,6 +10,8 @@
 - **Motoristas, Veículos:** who and what is available, with today's route of each one.
 - **Usuários:** accounts next to the details of the chosen one, for administrators. Create a user, reset a password, or block and restore access.
 
+When something fails to load, the screen says why in plain words and offers to try again in place. An empty list offers to register the first item or to clear the filter. The recipient's page tells a link that does not work from a lost connection.
+
 Map images come from OpenStreetMap, so the browser needs internet access for them and sends those requests to its servers. Their public tile service suits development; a production deployment should review its usage policy or use another provider. Solid lines follow the streets; dashed lines are straight, shown while the routing server has no answer.
 
 To register a driver, an administrator creates a user with the driver role under **Usuários** and selects that user under **Motoristas**. Operators cannot list users, so they enter the user ID instead. The access token is kept in `sessionStorage`, and a new tab gets its own with the session cookie.

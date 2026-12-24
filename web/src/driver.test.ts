@@ -34,8 +34,8 @@ describe('closedStopNotice', () => {
 });
 
 it('explica os erros sem termos técnicos e mantém os da API', () => {
-  expect(describeDriverError(new ApiError(0, 'Não foi possível falar com a API'))).toBe('Sem conexão. Tente de novo.');
-  expect(describeDriverError(new ApiError(408, 'A API demorou demais para responder')))
+  expect(describeDriverError(new ApiError(0, 'Sem conexão com o sistema'))).toBe('Sem conexão. Tente de novo.');
+  expect(describeDriverError(new ApiError(408, 'A resposta demorou demais')))
     .toBe('A resposta demorou demais. Tente de novo: nada fica registrado duas vezes.');
   expect(describeDriverError(new ApiError(502, 'Bad gateway'))).toBe('O sistema não respondeu. Tente de novo em instantes.');
   expect(describeDriverError(new ApiError(409, 'Encerre todas as entregas'))).toBe('Encerre todas as entregas');

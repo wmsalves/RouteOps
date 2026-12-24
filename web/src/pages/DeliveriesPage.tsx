@@ -4,7 +4,7 @@ import { api } from '../api/resources';
 import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus, Depot } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { Card, RowText } from '../components/Card';
-import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
+import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
 import { SignatureImage } from '../components/Signature';
 import { TrackingLink } from '../components/TrackingLink';
@@ -78,7 +78,7 @@ export function DeliveriesPage() {
         <button type="button" className="chip-urgent" aria-pressed={onlyUrgent} onClick={() => filter(status, !onlyUrgent)}>Só urgentes</button>
       </div>
 
-      <ErrorMessage message={deliveries.error} />
+      <LoadError loads={[deliveries]} />
       {notice && <p className="notice" role="status">{notice}</p>}
       {!deliveries.data && deliveries.loading && <div className="card skeleton" aria-label="Carregando as entregas" role="status" />}
 
@@ -87,7 +87,11 @@ export function DeliveriesPage() {
           <div className="split-list">
             <Card icon="deliveries" title={status === '' ? 'Todas as entregas' : deliveryStatusLabels[status]}
                   aside={<span className="pill">{deliveries.data.totalElements}</span>}>
-              {list.length === 0 && <p className="block muted">Nenhuma entrega aqui.</p>}
+              {/* Durante a troca de filtro, ou se ela falhar, a lista ainda é a anterior e não diz nada sobre o novo. */}
+              {list.length === 0 && !deliveries.loading && !deliveries.error && (status !== '' || onlyUrgent
+                ? <EmptyList message="Nenhuma entrega com este filtro." action="Limpar filtro" onAction={() => filter('', false)} />
+                : <EmptyList message="Nenhuma entrega cadastrada." action={editing ? undefined : 'Cadastrar entrega'}
+                             onAction={() => open(null, 'new')} />)}
               {list.map((delivery) => (
                 <button key={delivery.id} type="button" className="row" aria-current={(!editing && delivery === shown) || undefined}
                         onClick={() => open(delivery.id)}>
@@ -143,7 +147,8 @@ function DeliveryDetailsCard({ delivery, onBack, onEdit, onChanged }: {
         {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
         <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
       </header>
-      <ErrorMessage message={depot.error ?? action.error} />
+      <ErrorMessage message={action.error} />
+      <LoadError loads={[depot]} />
       {delivery.failureReason && (
         <p className="block failure-note">
           {failureReasonLabels[delivery.failureReason]}.
@@ -297,7 +302,8 @@ function DeliveryForm({ delivery, onClose, onSaved }: {
           </div>
         </details>
       </div>
-      <ErrorMessage message={error ?? depot.error ?? (unmarked && !position ? 'Marque o destino no mapa antes de salvar.' : null)} />
+      <LoadError loads={[depot]} />
+      <ErrorMessage message={error ?? (unmarked && !position ? 'Marque o destino no mapa antes de salvar.' : null)} />
       <footer>
         <button type="button" disabled={busy} onClick={onClose}>Voltar</button>
         <button className="primary" type="submit" disabled={busy}>{delivery ? 'Salvar' : 'Cadastrar entrega'}</button>

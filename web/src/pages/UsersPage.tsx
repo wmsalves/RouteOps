@@ -4,7 +4,7 @@ import { api } from '../api/resources';
 import type { Role, User } from '../api/types';
 import { useSession } from '../auth/AuthContext';
 import { Card, RowText } from '../components/Card';
-import { ErrorMessage, Field, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
+import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
 import { roleLabels } from '../labels';
 import { useAsync } from '../useAsync';
@@ -63,7 +63,7 @@ export function UsersPage() {
           <button key={value} type="button" aria-pressed={role === value} onClick={() => filter(value)}>{label}</button>
         ))}
       </div>
-      <ErrorMessage message={users.error} />
+      <LoadError loads={[users]} />
       {notice && <p className="notice" role="status">{notice}</p>}
       {!users.data && users.loading && <div className="card skeleton" aria-label="Carregando os usuários" role="status" />}
 
@@ -72,7 +72,9 @@ export function UsersPage() {
           <div className="split-list">
             <Card icon="users" title={role === '' ? 'Todos os usuários' : roleLabels[role]}
                   aside={<span className="pill">{users.data.totalElements}</span>}>
-              {list.length === 0 && <p className="block muted">Nenhum usuário aqui.</p>}
+              {/* A lista só fica vazia com filtro: sem ele, quem está usando a tela sempre aparece. */}
+              {list.length === 0 && !users.loading && !users.error
+                && <EmptyList message="Nenhum usuário com este perfil." action="Limpar filtro" onAction={() => filter('')} />}
               {list.map((user) => (
                 <button key={user.id} type="button" className="row" aria-current={(!adding && user === shown) || undefined} onClick={() => open(user.id)}>
                   <RowText icon={roleIcons[user.role]} title={user.email}>
