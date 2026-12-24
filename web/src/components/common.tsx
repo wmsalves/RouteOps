@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import type { Page } from '../api/types';
+import { Icon, type IconName } from './Icon';
 
 export function ErrorMessage({ message }: { message: string | null }) {
   return message ? <p className="error" role="alert">{message}</p> : null;
@@ -94,8 +95,8 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-export function StatusBadge({ status, label }: { status: string; label: string }) {
-  return <span className={`badge badge-${status.toLowerCase()}`}>{label}</span>;
+export function StatusBadge({ status, label, icon }: { status: string; label: string; icon?: IconName }) {
+  return <span className={`badge badge-${status.toLowerCase()}`}>{icon && <Icon name={icon} size={14} />}{label}</span>;
 }
 
 export function PageHeader({ title, note, action }: { title: string; note?: string; action?: ReactNode }) {

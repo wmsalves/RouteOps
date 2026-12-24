@@ -2,11 +2,13 @@
 
 `web/` holds a React console in Brazilian Portuguese. Screens adapt to the role, while the API remains the authority on permissions and rules.
 
-- **Painel:** the day at a glance, refreshed every 30 seconds: every route on the map, progress, what needs attention, the next arrivals, and one card per route. A card opens the real path on the map and the state of each stop. A late stop carries the same badge here, in **Rotas**, on the map, and on the driver's screen.
+On a computer, a side menu shows every screen. On a phone, a bar at the bottom holds **Painel**, **Rotas**, **Planejar**, **Entregas**, and **Mais**, which opens **Motoristas**, **Veículos**, and, for administrators, **Usuários**. A driver has a single screen and no menu. Yellow and orange tags always mean urgent or late, and every state is written, never told by color alone.
+
+- **Painel:** the day at a glance, refreshed every 30 seconds: four figures on top, then what needs attention next to the map, the next arrivals, and one line per route with its next stop and progress. A line opens the real path on the map and the state of each stop. A late stop carries the same badge here, in **Rotas**, on the map, and on the driver's screen.
 - **Planejar:** three steps next to the map. Choose the deliveries, review the suggested order and its arrivals, then pick a free driver and a vehicle that can carry the load.
 - **Rotas:** routes grouped by what is left to do, next to the map, progress, and stops of the chosen one. Start, finish, or cancel a route, and record a stop on behalf of the driver.
-- **Minha rota:** the only screen of a driver, designed for a phone. It shows one stop at a time, with buttons to open the GPS and to report it as delivered, with who received it and a signature, or not, with the reason. Both ask for a confirmation, because a closed stop cannot be reopened. Any later stop can be taken first. A report without an answer in 15 seconds asks the driver to try again, and trying again shows what was recorded instead of recording it twice.
-- **Entregas:** deliveries filtered by situation, next to the details, destination, and proof of delivery of the chosen one. Register, edit, cancel, or reschedule a delivery; its destination is found by address or marked with a click on the map.
+- **Minha rota:** the only screen of a driver, designed for a phone. A strip shows the state of every stop of the route. Below it comes one stop at a time, with buttons to open the GPS and to report it as delivered, with who received it and a signature, or not, with the reason. Both ask for a confirmation, because a closed stop cannot be reopened. Any later stop can be taken first. A report without an answer in 15 seconds asks the driver to try again, and trying again shows what was recorded instead of recording it twice.
+- **Entregas:** deliveries filtered by situation, each with its situation in words and the latest time to receive it, next to the details, destination, and proof of delivery of the chosen one. Register, edit, cancel, or reschedule a delivery; its destination is found by address or marked with a click on the map.
 - **Motoristas, Veículos:** who and what is available, with today's route of each one.
 - **Usuários:** accounts next to the details of the chosen one, for administrators. Create a user, reset a password, or block and restore access.
 

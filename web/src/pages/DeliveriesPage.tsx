@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/resources';
 import type { AddressMatch, Delivery, DeliveryDetails, DeliveryPriority, DeliveryStatus, Depot } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { Card, RowText } from '../components/Card';
+import { Card } from '../components/Card';
 import { EmptyList, ErrorMessage, Field, LoadError, PageHeader, Pagination, StatusBadge, useAction } from '../components/common';
 import { Icon, type IconName } from '../components/Icon';
 import { SignatureImage } from '../components/Signature';
@@ -83,7 +83,7 @@ export function DeliveriesPage() {
       {!deliveries.data && deliveries.loading && <div className="card skeleton" aria-label="Carregando as entregas" role="status" />}
 
       {deliveries.data && (
-        <div className={`split${chosen || editing ? ' split-open' : ''}`}>
+        <div className={`split split-wide${chosen || editing ? ' split-open' : ''}`}>
           <div className="split-list">
             <Card icon="deliveries" title={status === '' ? 'Todas as entregas' : deliveryStatusLabels[status]}
                   aside={<span className="pill">{deliveries.data.totalElements}</span>}>
@@ -92,11 +92,18 @@ export function DeliveriesPage() {
                 ? <EmptyList message="Nenhuma entrega com este filtro." action="Limpar filtro" onAction={() => filter('', false)} />
                 : <EmptyList message="Nenhuma entrega cadastrada." action={editing ? undefined : 'Cadastrar entrega'}
                              onAction={() => open(null, 'new')} />)}
+              {list.length > 0 && (
+                <div className="delivery-heading" aria-hidden="true"><span>Entrega</span><span>Situação</span><span>Receber</span></div>
+              )}
               {list.map((delivery) => (
-                <button key={delivery.id} type="button" className="row" aria-current={(!editing && delivery === shown) || undefined}
+                <button key={delivery.id} type="button" className="row delivery-row" aria-current={(!editing && delivery === shown) || undefined}
                         onClick={() => open(delivery.id)}>
-                  <RowText icon={statusIcons[delivery.status]} title={delivery.description}>{delivery.deliveryAddress}</RowText>
+                  <span className="row-text">
+                    <strong>{delivery.description}</strong><span className="muted small">{delivery.deliveryAddress}</span>
+                  </span>
                   {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
+                  <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} icon={statusIcons[delivery.status]} />
+                  <span className={`delivery-limit${isFinished(delivery.status) ? ' muted' : ''}`}>Até {formatTime(delivery.windowEnd)}</span>
                   <Icon name="next" />
                 </button>
               ))}
@@ -142,10 +149,9 @@ function DeliveryDetailsCard({ delivery, onBack, onEdit, onChanged }: {
     <section className="card split-detail delivery-details" aria-labelledby="delivery-details-title">
       <button type="button" className="split-back" onClick={onBack}><Icon name="previous" />Todas as entregas</button>
       <header>
-        <span className="tile"><Icon name={statusIcons[delivery.status]} /></span>
         <h2 id="delivery-details-title">{delivery.description}</h2>
         {delivery.priority === 'HIGH' && <span className="tag-urgent">Urgente</span>}
-        <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} />
+        <StatusBadge status={delivery.status} label={deliveryStatusLabels[delivery.status]} icon={statusIcons[delivery.status]} />
       </header>
       <ErrorMessage message={action.error} />
       <LoadError loads={[depot]} />
